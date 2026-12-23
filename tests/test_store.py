@@ -14,7 +14,8 @@ def test_dependency_and_lease_are_enforced(mesh):
     s.transition(a["id"],w["id"],a["lease_token"],a["version"],"RUNNING")
     with pytest.raises(PermissionError): s.transition(a["id"],w["id"],"stale",a["version"],"COMPLETED")
     s.transition(a["id"],w["id"],a["lease_token"],a["version"],"VALIDATING")
-    s.transition(a["id"],w["id"],a["lease_token"],a["version"],"COMPLETED")
+    with pytest.raises(PermissionError): s.transition(a["id"],w["id"],a["lease_token"],a["version"],"COMPLETED")
+    s.review(a["id"],"approve")
     b=s.claim(p,w["id"]); assert b["id"]==tasks[1]["id"]
 
 def test_cycle_rejected_atomically(mesh):

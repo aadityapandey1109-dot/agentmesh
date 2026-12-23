@@ -11,5 +11,5 @@
 - Added explicit approve/reject API review; workers cannot self-mark tasks complete.
 - Added task acceptance criteria and a SQLite schema version 1 migration.
 - Added a conservative checkpoint credential scan; provider logs are not copied into saved artifacts.
-- Added twelve dependency-free smoke checks. Framework, live provider, frontend and multi-device verification remain outstanding.
+- Added thirteen dependency-free smoke checks. Framework, live provider, frontend and multi-device verification remain outstanding.
 

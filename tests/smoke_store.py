@@ -11,7 +11,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from agentmesh.store import Store
 from agentmesh.worktrees import Worktrees, WorktreeError
-from agentmesh.providers import Provider
+from agentmesh.providers import Provider, CodexProvider, ClaudeCodeProvider, AntigravityProvider
 
 class StoreSmoke(unittest.TestCase):
     def setUp(self):
@@ -104,6 +104,11 @@ class StoreSmoke(unittest.TestCase):
         cancel=threading.Event(); timer=threading.Timer(.1,cancel.set); timer.start(); self.addCleanup(timer.cancel)
         result=Fixture().run("task",self.temp.name,timeout=5,cancel=cancel)
         self.assertEqual(result.error,"cancelled after lease loss")
+
+    def test_provider_commands_use_documented_bounded_modes(self):
+        self.assertIn("--sandbox",CodexProvider().command("codex","task"))
+        self.assertIn("--permission-prompts",ClaudeCodeProvider().command("claude","task"))
+        self.assertIn("accept-edits",AntigravityProvider().command("agy","task"))
 
     def test_rejected_review_releases_task_for_retry(self):
         task=self.store.create_tasks(self.project,[{"key":"a","title":"A"}])[0]

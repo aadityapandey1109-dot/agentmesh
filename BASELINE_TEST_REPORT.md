@@ -8,7 +8,7 @@ There is no application source or test suite in the primary repository, so no pr
 
 Command: `PYTHONPATH=. python3 tests/smoke_store.py`
 
-Result: **12 passed**. Coverage: dependency gating and completion unlock, stale lease rejection, heartbeat extension, concurrent single-owner claims, cyclic plan rollback, capability mismatch, Git worktree checkpoint inspection and dirty worktree preservation, checkpoint integrity, lease expiry reassignment, bounded provider subprocess output capture, cancellation after lease loss, reviewer-only completion with rejected-review retry, acceptance-column migration, and blocking common secret patterns/sensitive file paths from checkpoints.
+Result: **13 passed**. Coverage: dependency gating and completion unlock, stale lease rejection, heartbeat extension, concurrent single-owner claims, cyclic plan rollback, capability mismatch, Git worktree checkpoint inspection and dirty worktree preservation, checkpoint integrity, lease expiry reassignment, bounded provider subprocess output capture, cancellation after lease loss, reviewer-only completion with rejected-review retry, acceptance-column migration, blocking common secret patterns/sensitive file paths from checkpoints, and documented provider command modes.
 
 One earlier run exposed an immediate foreign-key failure on forward dependency insertion. The implementation now inserts all task rows before dependency rows; the final run passed.
 

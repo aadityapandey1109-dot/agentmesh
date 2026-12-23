@@ -1,6 +1,6 @@
 # AgentMesh
 
-AgentMesh is a local first coordinator for authorized coding workers. This checkout is an independently implemented early MVP foundation, created after the primary repository was confirmed to contain documentation only. It is not yet feature complete and makes no claim of provider or multi-device verification.
+AgentMesh is a local first coordinator for authorized coding workers. This early MVP foundation is not feature complete and makes no claim of live provider or multi-device verification.
 
 ## Current implementation
 

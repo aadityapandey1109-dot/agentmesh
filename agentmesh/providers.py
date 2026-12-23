@@ -118,7 +118,7 @@ class ClaudeCodeProvider(Provider):
 class AntigravityProvider(Provider):
     name="antigravity"; candidates=("agy",); capabilities=("coding","workspace-write")
     def auth_command(self, executable):return [executable,"login","--status"]
-    def command(self, executable, task):return [executable,"-p","--output-format","stream-json","--mode","default",task]
+    def command(self, executable, task):return [executable,"-p","--output-format","stream-json","--mode","accept-edits",task]
 
 PROVIDERS={p.name:p for p in (CodexProvider(),ClaudeCodeProvider(),AntigravityProvider())}
 
