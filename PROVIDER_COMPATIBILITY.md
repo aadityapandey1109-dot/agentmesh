@@ -1,0 +1,6 @@
+# Provider compatibility
+
+CLI adapters are implemented for Codex, Google Antigravity, and Claude Code. They perform executable/version/auth discovery, use provider-specific bounded noninteractive commands, capture bounded output, and parse usage only where a structured event provides it. A polling worker loop connects task leases to these adapters. No CLI was invoked during implementation, so all three providers remain **unverified** in this checkout. The deterministic test worker is not implemented yet.
+
+Adapters use [Codex `exec` JSONL mode](https://learn.chatgpt.com/docs/non-interactive-mode), [Claude Code print mode](https://code.claude.com/docs/en/cli-reference), and [Antigravity headless mode](https://antigravity.google/docs/cli/headless/). They keep provider authentication outside AgentMesh, apply a process timeout, and report usage only when the CLI returns it. Permissions remain at provider defaults except Codex's workspace-write sandbox; there is no automatic billing fallback. Each provider requires a separate disposable-repository run and evidence of an actual file change before it can be marked verified. Antigravity may soft-deny actions and still exit zero, so changed files must be inspected independently.
+
