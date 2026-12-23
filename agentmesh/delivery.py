@@ -4,7 +4,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .integration import git_bytes
 from .worktrees import WorktreeError, git
 
 
@@ -64,7 +63,7 @@ class Delivery:
             changed.update(git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0"))
             if any(not p or p not in changed or Path(p).is_absolute() or ".." in Path(p).parts for p in paths):
                 raise ValueError("Select individual changed files from the project.")
-            git(root, "add", "-A", "--", *paths)
+            git(root, "--literal-pathspecs", "add", "-A", "--", *paths)
             git(root, "commit", "-m", message.strip())
             return {"commit": git(root, "rev-parse", "HEAD"), "status": self.status(root)}
 

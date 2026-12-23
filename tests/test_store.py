@@ -1,3 +1,4 @@
+import hashlib
 import pytest
 from agentmesh.store import Store
 
@@ -13,6 +14,9 @@ def test_dependency_and_lease_are_enforced(mesh):
     a=s.claim(p,w["id"]); assert a["id"]==tasks[0]["id"]
     s.transition(a["id"],w["id"],a["lease_token"],a["version"],"RUNNING")
     with pytest.raises(PermissionError): s.transition(a["id"],w["id"],"stale",a["version"],"COMPLETED")
+    artifact = "test checkpoint"
+    s.save_checkpoint(a["id"], w["id"], a["lease_token"], a["version"], None, None,
+                      artifact, hashlib.sha256(artifact.encode()).hexdigest())
     s.transition(a["id"],w["id"],a["lease_token"],a["version"],"VALIDATING")
     with pytest.raises(PermissionError): s.transition(a["id"],w["id"],a["lease_token"],a["version"],"COMPLETED")
     s.review(a["id"],"approve")

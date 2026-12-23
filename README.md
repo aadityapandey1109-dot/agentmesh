@@ -28,7 +28,7 @@ The current API reports version **2.4**. SQLite schema **v5** includes task prio
 - A worker checkpoint records its commit, branch, summary, changed files, and review state. Task details expose the result, diff, and worktree path.
 - Checkpoint content is checked for common credential patterns and sensitive file paths before persistence. This is heuristic filtering, not a guarantee that content contains no secrets.
 - Review and application are separate steps. Approving a checkpoint allows **Apply to Project**; the integration checks the target branch and working tree and records its outcome. Conflicts stop application and preserve independent target edits. Applied changes remain uncommitted for inspection.
-- Restoration creates a separate worktree from a checkpoint instead of replacing the project checkout.
+- Restoration creates a separate worktree from a checkpoint. After applying an integration, **Open Pre-Apply Snapshot** creates a separate worktree at the recorded target commit so you can inspect the project as it was before application.
 
 ### Preview, verification, and delivery
 
@@ -146,6 +146,7 @@ Content-Type: application/json
 | Claim a task as a worker | `POST /api/projects/{project_id}/claim` |
 | Review checkpoint integration | `POST /api/checkpoints/{checkpoint_id}/integration/review` |
 | Apply approved integration | `POST /api/checkpoints/{checkpoint_id}/integration/apply` |
+| Open a pre-apply snapshot | `POST /api/checkpoints/{checkpoint_id}/integration/rollback-worktree` |
 | Preview and verification | `/api/projects/{project_id}/preview`, `/api/projects/{project_id}/verify` |
 | Git delivery | `/api/projects/{project_id}/delivery`, `/api/projects/{project_id}/delivery/commit`, `/api/projects/{project_id}/delivery/push` |
 
@@ -200,6 +201,7 @@ In the local macOS verification for this branch, five separate full-suite runs e
 - [Troubleshooting](TROUBLESHOOTING.md) · [Roadmap](docs/ROADMAP.md)
 - [Upstream audit](reports/audit/UPSTREAM_AUDIT.md) · [Security review](reports/audit/SECURITY_REVIEW.md) · [Edge-case matrix](reports/audit/EDGE_CASE_MATRIX.md)
 - [Final build report](reports/FINAL_REPORT.md)
+- [V1 completion audit](reports/v2/BASELINE_AUDIT.md) · [Requirements and gaps](reports/v2/REQUIREMENTS_GAP_MATRIX.md) · [Current test results](reports/v2/TEST_RESULTS.md)
 - [Apache 2.0 license](LICENSE)
 
 Upstream projects were audited for design and license compatibility; no upstream source was copied into AgentMesh. Multica's additional custom license terms were a reason not to reuse its code. Go, npm, and pnpm were unavailable in the audit environment, so upstream Go/Node builds were not run. Windows runtime validation, dependency vulnerability scanning, and penetration testing remain outside the local verification scope.

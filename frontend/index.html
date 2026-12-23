@@ -110,6 +110,7 @@ async function taskDetails(id){
       <button id="detailDiff">View Changes</button>
       ${integration.state==='pending_review'?'<button id="approveChanges">Approve Changes</button><button id="rejectChanges">Reject Changes</button>':''}
       ${['approved','conflict'].includes(integration.state)?'<button id="applyChanges">Apply to Project</button>':''}
+      ${['applied','failed'].includes(integration.state)&&integration.target_head?'<button id="rollbackWorktree">Open Pre-Apply Snapshot</button>':''}
       </div>`:'';
     const body=`<div class="result-grid">
       <section><h3>Task details</h3><p>${escapeHtml(project?.name||'Project')} · ${escapeHtml(worker?.name||'Unassigned')} · ${escapeHtml(d.task.status)}</p></section>
@@ -139,6 +140,14 @@ async function taskDetails(id){
     if($('#approveChanges'))$('#approveChanges').onclick=()=>integrationAction('review',{decision:'approve'});
     if($('#rejectChanges'))$('#rejectChanges').onclick=()=>integrationAction('review',{decision:'reject'});
     if($('#applyChanges'))$('#applyChanges').onclick=()=>integrationAction('apply');
+    if($('#rollbackWorktree'))$('#rollbackWorktree').onclick=async()=>{
+      if(!confirm('Create a separate worktree at the commit from before application?'))return;
+      try{
+        const result=await api(`/api/checkpoints/${r.checkpoint_id}/integration/rollback-worktree`,{method:'POST'});
+        modal('Pre-apply snapshot',`<p>Worktree location</p><pre>${escapeHtml(result.worktree_path)}</pre>`,async()=>{});
+        $('#saveModal').hidden=true;
+      }catch(e){note(e.message,true)}
+    };
   }catch(e){note(e.message,true)}
 }
 function renderWorkers(items){

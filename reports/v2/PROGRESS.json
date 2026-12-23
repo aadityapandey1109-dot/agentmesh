@@ -1,0 +1,677 @@
+{
+  "branch": "agentmesh_combined",
+  "fetched_baseline": "7ca2ce09cd225d0d1909fd0ee0e8b9e3e8c417f0",
+  "completion_formula": "VERIFIED audit areas / 29 requested audit areas * 100",
+  "verified_completion_pct": 51.72,
+  "total_requirements": 29,
+  "counts": {
+    "VERIFIED": 15,
+    "PARTIAL": 8,
+    "MOCKED": 0,
+    "BROKEN": 0,
+    "MISSING": 5,
+    "BLOCKED": 1
+  },
+  "release_decision": "BUILDABLE WITH BLOCKERS",
+  "baseline": {
+    "passed": 23,
+    "skipped": 6,
+    "failed": 0
+  },
+  "five_runs": [
+    {
+      "run": 1,
+      "passed": 30,
+      "failed": 0,
+      "skipped": 6,
+      "smoke_passed": 15,
+      "pytest_log": "run-1-pytest.log",
+      "smoke_log": "run-1-smoke.log"
+    },
+    {
+      "run": 2,
+      "passed": 30,
+      "failed": 0,
+      "skipped": 6,
+      "smoke_passed": 15,
+      "pytest_log": "run-2-pytest.log",
+      "smoke_log": "run-2-smoke.log"
+    },
+    {
+      "run": 3,
+      "passed": 30,
+      "failed": 0,
+      "skipped": 6,
+      "smoke_passed": 15,
+      "pytest_log": "run-3-pytest.log",
+      "smoke_log": "run-3-smoke.log"
+    },
+    {
+      "run": 4,
+      "passed": 30,
+      "failed": 0,
+      "skipped": 6,
+      "smoke_passed": 15,
+      "pytest_log": "run-4-pytest.log",
+      "smoke_log": "run-4-smoke.log"
+    },
+    {
+      "run": 5,
+      "passed": 30,
+      "failed": 0,
+      "skipped": 6,
+      "smoke_passed": 15,
+      "pytest_log": "run-5-pytest.log",
+      "smoke_log": "run-5-smoke.log"
+    }
+  ],
+  "live_codex_final": {
+    "passed": 1,
+    "failed": 0,
+    "log": "live-codex-final.log"
+  },
+  "requirements": [
+    {
+      "id": 1,
+      "requirement": "Project management",
+      "status": "VERIFIED",
+      "evidence": "Dashboard Project picker and New Project \u2192 /api/projects \u2192 Store.create_project, projects table. API smoke and parallel acceptance register, read and use a disposable project."
+    },
+    {
+      "id": 2,
+      "requirement": "Worker registration and lifecycle",
+      "status": "VERIFIED",
+      "evidence": "Dashboard Project tools \u2192 workers CRUD/online/offline routes \u2192 Store worker rows and release logic. test_worker_lifecycle_and_restart covers offline assignment, restart and deletion."
+    },
+    {
+      "id": 3,
+      "requirement": "Codex integration",
+      "status": "VERIFIED",
+      "evidence": "Provider picker \u2192 scheduler \u2192 CodexProvider exec and worker checkpoint \u2192 SQLite history. Separate live test edits and applies a disposable calculator using a signed-in Codex CLI."
+    },
+    {
+      "id": 4,
+      "requirement": "Gemini integration",
+      "status": "MISSING",
+      "evidence": "No dashboard option, registered Gemini provider, scheduler route or provider persistence. Antigravity is a separate CLI adapter."
+    },
+    {
+      "id": 5,
+      "requirement": "Ollama integration",
+      "status": "MISSING",
+      "evidence": "No dashboard option, provider registration, execution path or persisted Ollama result."
+    },
+    {
+      "id": 6,
+      "requirement": "Generic worker adapters",
+      "status": "PARTIAL",
+      "evidence": "Provider base class and CoordinatorClient exist. UI and registration store a fixed set of provider names. Runtime plugin registration and provider-specific profile storage are absent."
+    },
+    {
+      "id": 7,
+      "requirement": "Manual workers",
+      "status": "PARTIAL",
+      "evidence": "Dashboard can register manual workers. Assign/claim, lease and checkpoint APIs persist manual work, and store tests exercise manual leases. The dashboard lacks a manual submission workflow and this audit did not repeat a full external manual submission."
+    },
+    {
+      "id": 8,
+      "requirement": "Simulated workers",
+      "status": "VERIFIED",
+      "evidence": "Dashboard worker picker \u2192 scheduled SimulatedProvider \u2192 real worktree and SQLite result. test_simulated_parallel_workflow and smoke cover deterministic outputs and explicit failure."
+    },
+    {
+      "id": 9,
+      "requirement": "Task dependency management",
+      "status": "VERIFIED",
+      "evidence": "Plan API accepts dependency keys; store saves dependency edges, refuses cycles and gates eligibility. Parallel acceptance and store tests show approval unlocks dependent work. Dashboard supports one task per plan."
+    },
+    {
+      "id": 10,
+      "requirement": "Priority-aware scheduling",
+      "status": "VERIFIED",
+      "evidence": "Dashboard priority and Auto assign controls \u2192 create/edit/assign/claim \u2192 SQLite schema v5. Fresh tests cover migration and backup, validation, default, priority order, equal timestamps, persistence, no match and concurrent allocation."
+    },
+    {
+      "id": 11,
+      "requirement": "Parallel execution",
+      "status": "VERIFIED",
+      "evidence": "Assignments feed Scheduler._loop (up to four threads). Two workers reached a synchronization barrier concurrently in the acceptance test; distinct task worktrees and event history were verified."
+    },
+    {
+      "id": 12,
+      "requirement": "Git worktree isolation",
+      "status": "VERIFIED",
+      "evidence": "Task Details links to the worktree recorded by the worker. Worktrees creates task branches outside the repository and checks path boundaries. Acceptance verifies the project stayed clean during both worker runs."
+    },
+    {
+      "id": 13,
+      "requirement": "Checkpoint management",
+      "status": "VERIFIED",
+      "evidence": "Dashboard lists checkpoints and results \u2192 checkpoint/diff/restore routes \u2192 SQLite checkpoint and restoration rows. Acceptance and smoke verify snapshots, integrity and preserved original files."
+    },
+    {
+      "id": 14,
+      "requirement": "Diff generation",
+      "status": "VERIFIED",
+      "evidence": "View Changes \u2192 checkpoint integration diff \u2192 Git compares stored source/base commits. Integration tests and acceptance assert expected file changes and distinct content."
+    },
+    {
+      "id": 15,
+      "requirement": "Review and approval",
+      "status": "VERIFIED",
+      "evidence": "Approve/Reject \u2192 review routes \u2192 checkpoint_reviews and task completion. Acceptance rejects one result, approves another, and verifies rejection cannot apply. A separate test refuses checkpoint-free approval."
+    },
+    {
+      "id": 16,
+      "requirement": "Safe integration and rollback",
+      "status": "VERIFIED",
+      "evidence": "Apply to Project \u2192 Integrations \u2192 SQLite integration state and clean/branch checks. Open Pre-Apply Snapshot creates a separate worktree at the saved target commit. Acceptance verifies both applied files and the rollback snapshot; conflict tests preserve edits."
+    },
+    {
+      "id": 17,
+      "requirement": "Context retrieval",
+      "status": "PARTIAL",
+      "evidence": "Worker prompt includes tracked file names and AGENTS.md. No context query API, selection UI, or searchable project memory."
+    },
+    {
+      "id": 18,
+      "requirement": "Context persistence",
+      "status": "PARTIAL",
+      "evidence": "Tasks, events and checkpoint artifacts persist in SQLite. No scoped context collection, provenance model or retrieval index."
+    },
+    {
+      "id": 19,
+      "requirement": "Provider failover",
+      "status": "MISSING",
+      "evidence": "Retry API can restart or reassign work after a failure. No provider quota classification, automatic compatible fallback or persisted provider handoff."
+    },
+    {
+      "id": 20,
+      "requirement": "Continuation contracts",
+      "status": "MISSING",
+      "evidence": "Existing lease and checkpoint contracts describe AgentMesh execution. No import/export protocol or stored provider continuation payload."
+    },
+    {
+      "id": 21,
+      "requirement": "WebSocket event synchronization",
+      "status": "VERIFIED",
+      "evidence": "Dashboard connects per project and refreshes via REST. WebSocket authentication, two subscribers, reconnect and durable history are covered by test_local_flow[stream]. Browser event handling is a separate dashboard gap."
+    },
+    {
+      "id": 22,
+      "requirement": "Dashboard functionality",
+      "status": "PARTIAL",
+      "evidence": "Static UI uses the real API and serves the expected Auto assign control; JavaScript syntax check passed. Browser interaction, responsive layout and rollback button interaction were not exercised here."
+    },
+    {
+      "id": 23,
+      "requirement": "Preview and testing",
+      "status": "PARTIAL",
+      "evidence": "Dashboard Run Project/Test Project \u2192 preview/verify API \u2192 project_runs. Fresh acceptance runs fixture pytest and launches static HTTP. Vite and browser automation were unavailable in this pass."
+    },
+    {
+      "id": 24,
+      "requirement": "GitHub delivery",
+      "status": "PARTIAL",
+      "evidence": "Git Delivery \u2192 status/commit/push \u2192 Git; no dedicated delivery history table. The disposable bare remote test verifies explicit confirmation and push. No external application-delivery push was conducted."
+    },
+    {
+      "id": 25,
+      "requirement": "Database recovery",
+      "status": "VERIFIED",
+      "evidence": "SQLite stores leases, integration and history; backup/migrations and restart tests cover reconstruction. Acceptance reopens the coordinator and verifies state, review decisions, events and last verification."
+    },
+    {
+      "id": 26,
+      "requirement": "Security",
+      "status": "PARTIAL",
+      "evidence": "Bearer auth, leases, review, literal staging, guarded preview and checkpoint filtering have local evidence. Shared-token trust, unsigned local subprocesses and heuristic credential detection leave limits; see Security Review."
+    },
+    {
+      "id": 27,
+      "requirement": "Windows compatibility",
+      "status": "BLOCKED",
+      "evidence": "PowerShell launcher and wrapper tests exist. Historical Windows evidence predates this audit; three platform-specific cases skip on macOS."
+    },
+    {
+      "id": 28,
+      "requirement": "Resource monitoring",
+      "status": "MISSING",
+      "evidence": "Diagnostics log events and worker status, but there is no provider resource monitoring, alerting UI or time series storage."
+    },
+    {
+      "id": 29,
+      "requirement": "Installation and startup",
+      "status": "VERIFIED",
+      "evidence": "Python editable setup is present in the macOS virtual environment, and test_local_flow repeatedly launches the CLI and checks health. Windows execution is tracked separately."
+    }
+  ],
+  "remaining_blockers": [
+    "Current Windows/PowerShell and browser run",
+    "Gemini and Ollama adapters",
+    "Context retrieval and persistence",
+    "Provider continuation and failover",
+    "Resource monitoring",
+    "External GitHub delivery acceptance"
+  ],
+  "original_requirement_audit": {
+    "total_requirements": 58,
+    "counts": {
+      "VERIFIED": 29,
+      "PARTIAL": 15,
+      "MOCKED": 0,
+      "BROKEN": 0,
+      "MISSING": 9,
+      "BLOCKED": 5
+    },
+    "verified_completion_pct": 50.0,
+    "requirements": [
+      {
+        "id": 1,
+        "category": "Repository audit",
+        "requirement": "Clone five upstream repositories locally",
+        "status": "VERIFIED",
+        "evidence": "Pinned checkouts in the preserved source audit workspace and UPSTREAM_AUDIT.md."
+      },
+      {
+        "id": 2,
+        "category": "Repository audit",
+        "requirement": "Inspect selected metadata, root trees, README, manifests, source and tests",
+        "status": "PARTIAL",
+        "evidence": "Historical source sampling is documented. A full audit of each upstream codebase was not repeated."
+      },
+      {
+        "id": 3,
+        "category": "Repository audit",
+        "requirement": "Complete source, dependency, security and Windows audit",
+        "status": "BLOCKED",
+        "evidence": "No current Windows host or comprehensive upstream dependency and security pass."
+      },
+      {
+        "id": 4,
+        "category": "Repository audit",
+        "requirement": "Produce initial license and reuse decisions",
+        "status": "VERIFIED",
+        "evidence": "UPSTREAM_AUDIT.md records the licenses and design-only reuse decisions."
+      },
+      {
+        "id": 5,
+        "category": "Execution foundation",
+        "requirement": "SQLite task and project persistence",
+        "status": "VERIFIED",
+        "evidence": "Audit areas 1 and 25."
+      },
+      {
+        "id": 6,
+        "category": "Execution foundation",
+        "requirement": "Atomic single-owner task claims and lease validation",
+        "status": "VERIFIED",
+        "evidence": "Audit areas 10 and 25. Current activation and lease state are transactional."
+      },
+      {
+        "id": 7,
+        "category": "Execution foundation",
+        "requirement": "Versioned schema migration with retained checkpoint data",
+        "status": "VERIFIED",
+        "evidence": "Audit area 25. v4 to v5 migration and SQLite backup tested."
+      },
+      {
+        "id": 8,
+        "category": "Execution foundation",
+        "requirement": "Launch packaged application on Windows",
+        "status": "BLOCKED",
+        "evidence": "Audit areas 27 and 29. Windows packaging and startup were not run."
+      },
+      {
+        "id": 9,
+        "category": "Worker integrations",
+        "requirement": "Deterministic local simulated provider",
+        "status": "VERIFIED",
+        "evidence": "Audit area 8."
+      },
+      {
+        "id": 10,
+        "category": "Worker integrations",
+        "requirement": "Bounded provider CLI process and cancellation fixture",
+        "status": "VERIFIED",
+        "evidence": "Smoke process timeout and lease cancellation; separate live Codex test."
+      },
+      {
+        "id": 11,
+        "category": "Worker integrations",
+        "requirement": "Live provider authentication and execution",
+        "status": "PARTIAL",
+        "evidence": "Live Codex executed. Other providers remain unverified or lack adapters."
+      },
+      {
+        "id": 12,
+        "category": "Worker integrations",
+        "requirement": "Manual human worker profile and lifecycle",
+        "status": "VERIFIED",
+        "evidence": "Store tests use manual registration, lifecycle and claim. Full manual contribution is tracked separately."
+      },
+      {
+        "id": 13,
+        "category": "Worker integrations",
+        "requirement": "Provider health/performance profiles and metrics",
+        "status": "MISSING",
+        "evidence": "Audit area 28."
+      },
+      {
+        "id": 14,
+        "category": "Task orchestration",
+        "requirement": "Dependency gates and cycle rejection",
+        "status": "VERIFIED",
+        "evidence": "Audit area 9."
+      },
+      {
+        "id": 15,
+        "category": "Task orchestration",
+        "requirement": "Priority-aware task selection",
+        "status": "VERIFIED",
+        "evidence": "Audit area 10."
+      },
+      {
+        "id": 16,
+        "category": "Task orchestration",
+        "requirement": "Automatic capability and idle-worker selection",
+        "status": "VERIFIED",
+        "evidence": "Audit area 10. Concurrent calls select a single compatible idle worker."
+      },
+      {
+        "id": 17,
+        "category": "Task orchestration",
+        "requirement": "Cancellation invalidates lease; retry and duplicate prevention",
+        "status": "VERIFIED",
+        "evidence": "Audit areas 10 and 25. Smoke tests and the failure/retry acceptance path."
+      },
+      {
+        "id": 18,
+        "category": "Task orchestration",
+        "requirement": "Stuck-task and repeated-failure detection with backoff",
+        "status": "PARTIAL",
+        "evidence": "Lease timeout and bounded retry exist. Configurable backoff and stuck-work monitoring are absent."
+      },
+      {
+        "id": 19,
+        "category": "Git worktrees",
+        "requirement": "Task worktree isolation outside project root",
+        "status": "VERIFIED",
+        "evidence": "Audit area 12."
+      },
+      {
+        "id": 20,
+        "category": "Git worktrees",
+        "requirement": "Checkpoint commit and recoverable artifact",
+        "status": "VERIFIED",
+        "evidence": "Audit area 13."
+      },
+      {
+        "id": 21,
+        "category": "Git worktrees",
+        "requirement": "Separate worktree restoration without resetting source project",
+        "status": "VERIFIED",
+        "evidence": "Separate checkpoint restoration covered by the smoke suite."
+      },
+      {
+        "id": 22,
+        "category": "Git worktrees",
+        "requirement": "Dirty worktree preservation and path checks",
+        "status": "VERIFIED",
+        "evidence": "Smoke refuses dirty cleanup; acceptance checks registered root and changed symlink paths."
+      },
+      {
+        "id": 23,
+        "category": "Git worktrees",
+        "requirement": "Conflict/overlap detection, approved merge and rollback",
+        "status": "PARTIAL",
+        "evidence": "Reviewed Git patch application, conflict prevention and separate recovery are verified. Merge/cherry-pick is not exposed."
+      },
+      {
+        "id": 24,
+        "category": "Context management",
+        "requirement": "Scoped durable ContextForge memory integration",
+        "status": "MISSING",
+        "evidence": "ContextForge remains a design reference with no AgentMesh runtime integration."
+      },
+      {
+        "id": 25,
+        "category": "Context management",
+        "requirement": "Task-specific context evidence and inspectable payload",
+        "status": "PARTIAL",
+        "evidence": "Prompt reads a bounded file list and root instructions. No dedicated payload inspection."
+      },
+      {
+        "id": 26,
+        "category": "Context management",
+        "requirement": "Versioned compact continuation contract",
+        "status": "MISSING",
+        "evidence": "Audit area 20."
+      },
+      {
+        "id": 27,
+        "category": "Context management",
+        "requirement": "Avoid resending unchanged files/logs with measured savings",
+        "status": "MISSING",
+        "evidence": "No retained context cache or model token savings measurement."
+      },
+      {
+        "id": 28,
+        "category": "Failover",
+        "requirement": "Lease expiry preserves task eligibility for bounded reassignment",
+        "status": "VERIFIED",
+        "evidence": "Recovery suite and expired-lease smoke cases cover bounded recovery."
+      },
+      {
+        "id": 29,
+        "category": "Failover",
+        "requirement": "Relay continuation contract import/export",
+        "status": "MISSING",
+        "evidence": "No Relay continuation import/export adapter."
+      },
+      {
+        "id": 30,
+        "category": "Failover",
+        "requirement": "Provider quota/service failure classification",
+        "status": "MISSING",
+        "evidence": "Failures are generic apart from defined simulated modes."
+      },
+      {
+        "id": 31,
+        "category": "Failover",
+        "requirement": "Automatic compatible replacement worker and resume",
+        "status": "MISSING",
+        "evidence": "Audit area 19."
+      },
+      {
+        "id": 32,
+        "category": "Human workers",
+        "requirement": "Manual contribution and steering workflow",
+        "status": "PARTIAL",
+        "evidence": "Manual registration and task/checkpoint API exist. No interactive contribution/steering interface."
+      },
+      {
+        "id": 33,
+        "category": "Human workers",
+        "requirement": "Diff-specific review comments and reviewer identity",
+        "status": "MISSING",
+        "evidence": "Approval records store a decision and time. No reviewer identity or diff comments."
+      },
+      {
+        "id": 34,
+        "category": "Human workers",
+        "requirement": "Selective acceptance and review rationale history",
+        "status": "PARTIAL",
+        "evidence": "Review persists acceptance or rejection of a checkpoint. Selective patch acceptance and rationale are absent."
+      },
+      {
+        "id": 35,
+        "category": "Simulated workers",
+        "requirement": "Deterministic synthetic task artifact",
+        "status": "VERIFIED",
+        "evidence": "Audit area 8."
+      },
+      {
+        "id": 36,
+        "category": "Simulated workers",
+        "requirement": "Worker cancellation on lost lease",
+        "status": "VERIFIED",
+        "evidence": "Smoke covers cancellation after lease loss and bounded provider subprocess execution."
+      },
+      {
+        "id": 37,
+        "category": "Simulated workers",
+        "requirement": "Configurable simulated timeout/failure/checkpoint modes",
+        "status": "PARTIAL",
+        "evidence": "Simulation supports report, echo and failure. No configurable timeout or staged checkpoint simulation."
+      },
+      {
+        "id": 38,
+        "category": "Simulated workers",
+        "requirement": "Full-stack parallel worker crash/restart flow",
+        "status": "PARTIAL",
+        "evidence": "Parallel execution, deterministic failure, retry and restart are verified. Forced process crash during parallel checkpointing was not exercised."
+      },
+      {
+        "id": 39,
+        "category": "Dashboard",
+        "requirement": "Backend-connected task/worker/checkpoint controls",
+        "status": "PARTIAL",
+        "evidence": "Control wiring and backend behavior inspected. Browser smoke was unavailable."
+      },
+      {
+        "id": 40,
+        "category": "Dashboard",
+        "requirement": "Project-scoped event stream and reconnect reconciliation",
+        "status": "VERIFIED",
+        "evidence": "REST and WebSocket project stream tests with current source."
+      },
+      {
+        "id": 41,
+        "category": "Dashboard",
+        "requirement": "Browser interaction, accessibility and responsive checks",
+        "status": "BLOCKED",
+        "evidence": "No browser automation run in this pass."
+      },
+      {
+        "id": 42,
+        "category": "Dashboard",
+        "requirement": "Live logs, terminal, file explorer and preview",
+        "status": "PARTIAL",
+        "evidence": "Task events, checkpoint changed files and preview are exposed. No integrated terminal/file explorer."
+      },
+      {
+        "id": 43,
+        "category": "Preview and testing",
+        "requirement": "Dashboard-triggered real project test/build runs",
+        "status": "VERIFIED",
+        "evidence": "Verified project pytest execution and saved result via the dashboard's verification API."
+      },
+      {
+        "id": 44,
+        "category": "Preview and testing",
+        "requirement": "Local preview with allocated port",
+        "status": "VERIFIED",
+        "evidence": "Static preview lifecycle and runtime HTTP response verified."
+      },
+      {
+        "id": 45,
+        "category": "Preview and testing",
+        "requirement": "Generated progress chart from source data",
+        "status": "VERIFIED",
+        "evidence": "PROGRESS.html is rendered from the same requirement data as PROGRESS.json."
+      },
+      {
+        "id": 46,
+        "category": "Preview and testing",
+        "requirement": "Five repeated categories including real integrations",
+        "status": "PARTIAL",
+        "evidence": "Five independent local executions and separate live Codex execution. No Windows/provider-wide repetition."
+      },
+      {
+        "id": 47,
+        "category": "Integration and delivery",
+        "requirement": "Human task/checkpoint approval gate",
+        "status": "VERIFIED",
+        "evidence": "Audit area 15."
+      },
+      {
+        "id": 48,
+        "category": "Integration and delivery",
+        "requirement": "Approved merge/cherry-pick and rollback workflow",
+        "status": "PARTIAL",
+        "evidence": "Audit area 16. Reviewed patch application and separate rollback snapshot exist; no merge/cherry-pick."
+      },
+      {
+        "id": 49,
+        "category": "Integration and delivery",
+        "requirement": "GitHub commit/PR/release delivery with explicit approval gate",
+        "status": "PARTIAL",
+        "evidence": "Explicit commit and ordinary push passed against a bare remote. PR/release orchestration is absent."
+      },
+      {
+        "id": 50,
+        "category": "Integration and delivery",
+        "requirement": "CI status and delivery history",
+        "status": "MISSING",
+        "evidence": "Current Git status and recent commits are exposed. No CI or durable delivery history."
+      },
+      {
+        "id": 51,
+        "category": "Security",
+        "requirement": "Checkpoint credential and sensitive-path heuristic",
+        "status": "VERIFIED",
+        "evidence": "Artifact and path filtering covered in store smoke. This is a heuristic requirement."
+      },
+      {
+        "id": 52,
+        "category": "Security",
+        "requirement": "Worktree root and dirty-data safeguards",
+        "status": "VERIFIED",
+        "evidence": "Audit area 12 and worktree cleanup smoke."
+      },
+      {
+        "id": 53,
+        "category": "Security",
+        "requirement": "Live API auth, websocket isolation and token redaction tests",
+        "status": "VERIFIED",
+        "evidence": "API bearer auth, scoped WebSocket flow, and coordinator credential removal checks."
+      },
+      {
+        "id": 54,
+        "category": "Security",
+        "requirement": "Windows command policy, sandbox and remote threat tests",
+        "status": "BLOCKED",
+        "evidence": "Windows command wrappers are skipped here, with no hardened sandbox or remote security acceptance."
+      },
+      {
+        "id": 55,
+        "category": "Documentation",
+        "requirement": "Protocol, architecture, security and install documentation",
+        "status": "PARTIAL",
+        "evidence": "Current README and audit cover the runtime. Some architecture/contract pages retain historical scope."
+      },
+      {
+        "id": 56,
+        "category": "Documentation",
+        "requirement": "Initial audit, reuse, compatibility and integration reports",
+        "status": "VERIFIED",
+        "evidence": "Upstream reports and current baseline, risk and change traces are available."
+      },
+      {
+        "id": 57,
+        "category": "Documentation",
+        "requirement": "Five-run smoke evidence and failure register",
+        "status": "VERIFIED",
+        "evidence": "Five new test and smoke logs with failure analysis."
+      },
+      {
+        "id": 58,
+        "category": "Documentation",
+        "requirement": "Windows clean-install runbook and complete release package",
+        "status": "BLOCKED",
+        "evidence": "No fresh Windows install validation or release packaging."
+      }
+    ]
+  }
+}

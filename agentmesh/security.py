@@ -1,5 +1,6 @@
 """Conservative checkpoint guards for common credential formats and sensitive files."""
 import re
+import os
 
 _PATTERNS=(
     re.compile(r"(?i)\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)\b\s*[:=]\s*[\"']?[A-Za-z0-9_./+=-]{12,}"),
@@ -10,4 +11,13 @@ _SENSITIVE_PATH=re.compile(r"(?i)(?:^|[\"/])(?:\.env(?:\.[^\"/]*)?|\.npmrc|\.pyp
 
 def contains_potential_secret(text: str) -> bool:
     return bool(_SENSITIVE_PATH.search(text) or any(pattern.search(text) for pattern in _PATTERNS))
+
+
+def child_environment(env=None):
+    """Keep the coordinator credential out of provider and project command environments."""
+    return {
+        key: value
+        for key, value in (os.environ if env is None else env).items()
+        if key.upper() != "AGENTMESH_TOKEN"
+    }
 

@@ -10,6 +10,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from .security import child_environment
 
 MAX_OUTPUT=2_000_000
 
@@ -35,7 +36,7 @@ class RunResult:
 class ProviderError(RuntimeError): pass
 
 def _capture(command: list[str], cwd: Path, timeout: int, env: dict[str,str] | None=None, cancel: threading.Event | None=None, input_text: str | None=None) -> tuple[int | None,str,str,bool,bool]:
-    proc=subprocess.Popen(command,cwd=cwd,env=env,stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    proc=subprocess.Popen(command,cwd=cwd,env=child_environment(env),stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
     out=bytearray(); err=bytearray()
     def drain(pipe,buf):
         while True:

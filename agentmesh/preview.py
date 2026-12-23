@@ -17,6 +17,17 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from .security import child_environment, contains_potential_secret
+
+
+def public_preview_path(root, path):
+    if not path.is_relative_to(root):
+        return False
+    relative = path.relative_to(root)
+    if any(part.startswith(".") for part in relative.parts) or contains_potential_secret(relative.as_posix()):
+        return False
+    return all(not candidate.is_symlink() for candidate in (path, *path.parents) if candidate.is_relative_to(root))
+
 
 def package_info(root):
     path = root / "package.json"
@@ -85,7 +96,7 @@ class Previews:
                 if manager == "npm":
                     args.append("--")
                 args += ["--host", "127.0.0.1", "--port", str(port), "--strictPort"]
-                process = subprocess.Popen(args, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                process = subprocess.Popen(args, cwd=root, env=child_environment(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                            text=True, encoding="utf-8", errors="replace")
                 def collect():
                     for line in process.stdout:
@@ -104,9 +115,23 @@ class Previews:
                     raise ValueError("Preview failed to start: " + "\n".join(logs)[-2000:])
                 item = {"process": process, "pid": process.pid, "url": url, "kind": "vite", "logs": logs}
             else:
-                if not (root / "index.html").is_file():
+                if not public_preview_path(root, root / "index.html") or not (root / "index.html").is_file():
                     raise ValueError("No index.html entry point or Vite project found.")
                 class Handler(http.server.SimpleHTTPRequestHandler):
+                    def send_head(self):
+                        target = Path(self.translate_path(self.path))
+                        if public_preview_path(root, target):
+                            if not target.is_dir():
+                                return super().send_head()
+                            index = next(
+                                (target / name for name in ("index.html", "index.htm") if (target / name).is_file()),
+                                None,
+                            )
+                            if index is not None and public_preview_path(root, index):
+                                return super().send_head()
+                        self.send_error(404)
+                        return None
+
                     def log_message(self, fmt, *args):
                         logs.append(fmt % args)
                 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=str(root)))
@@ -187,7 +212,7 @@ def verify_project(root, previews, project_id):
                "http": {"status": "not_run"}, "browser": {"status": "not_run"}}
     def run(args):
         try:
-            p = subprocess.run(args, cwd=root, capture_output=True, text=True, errors="replace", timeout=180)
+            p = subprocess.run(args, cwd=root, env=child_environment(), capture_output=True, text=True, errors="replace", timeout=180)
             return {"status": "passed" if p.returncode == 0 else "failed", "output": (p.stdout + p.stderr)[-12000:]}
         except (OSError, subprocess.TimeoutExpired) as exc:
             return {"status": "failed", "output": str(exc)}

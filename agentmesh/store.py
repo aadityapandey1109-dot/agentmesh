@@ -15,6 +15,8 @@ from .diagnostics import log_event
 from typing import Iterator
 
 STATES = {"PENDING", "READY", "ASSIGNED", "RUNNING", "CHECKPOINTING", "VALIDATING", "COMPLETED", "WAITING", "BLOCKED", "FAILED", "CANCELLED"}
+PRIORITY_ORDER = """CASE t.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1
+    WHEN 'normal' THEN 2 ELSE 3 END, t.created_at, t.rowid"""
 TRANSITIONS = {
     "PENDING": {"READY", "BLOCKED", "CANCELLED"}, "READY": {"ASSIGNED", "BLOCKED", "CANCELLED"},
     "ASSIGNED": {"RUNNING", "WAITING", "FAILED", "CANCELLED"}, "RUNNING": {"CHECKPOINTING", "VALIDATING", "WAITING", "FAILED", "CANCELLED"},
@@ -112,13 +114,15 @@ class Store:
                       (project_id,kind,json.dumps(details),now()))
 
     @contextmanager
-    def db(self) -> Iterator[sqlite3.Connection]:
+    def db(self, *, write=False) -> Iterator[sqlite3.Connection]:
         c = sqlite3.connect(self.path, timeout=10, isolation_level="IMMEDIATE")
         pending = []
         self._pending_events[id(c)] = pending
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA foreign_keys=ON")
         try:
+            if write:
+                c.execute("BEGIN IMMEDIATE")
             yield c
             c.commit()
             for project_id,event in pending:
@@ -174,7 +178,7 @@ class Store:
         return next((w for w in self.list_workers(project_id) if w["id"]==worker_id), None)
 
     def set_worker_online(self, project_id, worker_id, online):
-        with self.db() as c:
+        with self.db(write=True) as c:
             w=c.execute("SELECT * FROM workers WHERE id=? AND project_id=? AND deleted=0",(worker_id,project_id)).fetchone()
             if not w: raise KeyError("worker not found")
             if bool(w["online"]) != online:
@@ -192,7 +196,7 @@ class Store:
             self.event(c,project_id,"task.updated",{"task_id":row["id"],"worker_id":worker_id,"state":state,"reason":"worker offline"})
 
     def delete_worker(self,project_id,worker_id):
-        with self.db() as c:
+        with self.db(write=True) as c:
             w=c.execute("SELECT deleted FROM workers WHERE id=? AND project_id=?",(worker_id,project_id)).fetchone()
             if not w: raise KeyError("worker not found")
             if not w["deleted"]:
@@ -207,7 +211,7 @@ class Store:
     def update_worker(self,project_id,worker_id,values):
         if not values or not set(values)<={"name","capabilities"}: raise ValueError("invalid worker fields")
         if "name" in values and not values["name"].strip(): raise ValueError("worker name is required")
-        with self.db() as c:
+        with self.db(write=True) as c:
             if not c.execute("SELECT 1 FROM workers WHERE id=? AND project_id=? AND deleted=0",(worker_id,project_id)).fetchone():
                 raise KeyError("worker not found")
             for key,value in values.items():
@@ -216,7 +220,7 @@ class Store:
         return self.get_worker(project_id,worker_id)
 
     def assign_task(self,project_id,worker_id,task_id):
-        with self.db() as c:
+        with self.db(write=True) as c:
             w=c.execute("SELECT * FROM workers WHERE id=? AND project_id=? AND online=1 AND deleted=0",(worker_id,project_id)).fetchone()
             if not w: raise ValueError("worker is unavailable")
             t=c.execute("SELECT * FROM tasks WHERE id=? AND project_id=?",(task_id,project_id)).fetchone()
@@ -225,37 +229,49 @@ class Store:
             if not set(json.loads(t["capabilities"]))<=set(json.loads(w["capabilities"])): raise ValueError("worker lacks required capabilities")
             if c.execute("SELECT 1 FROM tasks WHERE worker_id=? AND status IN ('ASSIGNED','RUNNING','CHECKPOINTING')",(worker_id,)).fetchone():
                 raise ValueError("worker is busy")
-            c.execute("UPDATE tasks SET status='ASSIGNED',worker_id=?,lease_token=NULL,lease_until=NULL WHERE id=?",(worker_id,task_id))
-            self.event(c,project_id,"task.assigned",{"task_id":task_id,"worker_id":worker_id})
-            return self.task(c.execute("SELECT * FROM tasks WHERE id=?",(task_id,)).fetchone())
+            return self._assign(c, project_id, worker_id, task_id)
 
-    def auto_assign(self,project_id,task_id=None):
-        with self.db() as c:
-            sql="""SELECT t.* FROM tasks t WHERE t.project_id=? AND t.status='READY'
+    def _assign(self, connection, project_id, worker_id, task_id):
+        connection.execute(
+            "UPDATE tasks SET status='ASSIGNED',worker_id=?,lease_token=NULL,lease_until=NULL WHERE id=?",
+            (worker_id, task_id),
+        )
+        self.event(connection, project_id, "task.assigned", {"task_id": task_id, "worker_id": worker_id})
+        return self.task(connection.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
+
+    def auto_assign(self, project_id, task_id=None):
+        with self.db(write=True) as c:
+            if not c.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone():
+                raise KeyError("project not found")
+            sql="""SELECT t.id,t.capabilities FROM tasks t WHERE t.project_id=? AND t.status='READY'
                 AND NOT EXISTS(SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=t.id AND p.status!='COMPLETED')"""
-            args=[project_id]
-            if task_id:sql+=" AND t.id=?";args.append(task_id)
-            tasks=c.execute(sql+" ORDER BY CASE t.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,t.created_at",args).fetchall()
-            workers=c.execute("""SELECT w.* FROM workers w WHERE w.project_id=? AND w.online=1 AND w.deleted=0
+            args = [project_id]
+            if task_id is not None:
+                if not c.execute("SELECT 1 FROM tasks WHERE id=? AND project_id=?", (task_id, project_id)).fetchone():
+                    raise KeyError("task not found")
+                sql += " AND t.id=?"
+                args.append(task_id)
+            tasks = c.execute(sql + " ORDER BY " + PRIORITY_ORDER, args).fetchall()
+            workers = c.execute("""SELECT w.id,w.capabilities FROM workers w WHERE w.project_id=? AND w.online=1 AND w.deleted=0
                 AND NOT EXISTS(SELECT 1 FROM tasks t WHERE t.worker_id=w.id AND t.status IN ('ASSIGNED','RUNNING','CHECKPOINTING'))
-                ORDER BY w.heartbeat,w.name""",(project_id,)).fetchall()
-        for task in tasks:
-            required=set(json.loads(task["capabilities"]))
-            for worker in workers:
-                if not required<=set(json.loads(worker["capabilities"])):continue
-                try:return self.assign_task(project_id,worker["id"],task["id"])
-                except ValueError:continue
-        return None
+                ORDER BY w.heartbeat,w.name,w.rowid""", (project_id,)).fetchall()
+            eligible = [(worker["id"], set(json.loads(worker["capabilities"]))) for worker in workers]
+            for task in tasks:
+                required = set(json.loads(task["capabilities"]))
+                for worker_id, capabilities in eligible:
+                    if required <= capabilities:
+                        return self._assign(c, project_id, worker_id, task["id"])
+            return None
 
     def dispatch_candidates(self):
         with self.db() as c:
             return [dict(r) for r in c.execute("""SELECT t.id,t.project_id,t.worker_id,w.provider,p.root
                 FROM tasks t JOIN workers w ON w.id=t.worker_id JOIN projects p ON p.id=t.project_id
                 WHERE t.status='ASSIGNED' AND t.lease_token IS NULL AND w.online=1 AND w.deleted=0
-                AND w.provider!='manual' ORDER BY CASE t.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,t.created_at""")]
+                AND w.provider!='manual' ORDER BY """ + PRIORITY_ORDER)]
 
     def recover_expired(self):
-        with self.db() as c:
+        with self.db(write=True) as c:
             rows=c.execute("SELECT id,project_id,worker_id,attempts,status FROM tasks WHERE status IN ('ASSIGNED','RUNNING','CHECKPOINTING') AND lease_until IS NOT NULL AND lease_until<?",(now(),)).fetchall()
             for r in rows:
                 worker=c.execute("SELECT online,deleted FROM workers WHERE id=?",(r["worker_id"],)).fetchone()
@@ -265,7 +281,7 @@ class Store:
                 self.event(c,r["project_id"],"task.lease_expired",{"task_id":r["id"],"worker_id":r["worker_id"],"state":state})
 
     def dispatch_failed(self,task_id,worker_id,reason,version=None):
-        with self.db() as c:
+        with self.db(write=True) as c:
             query="SELECT project_id,status FROM tasks WHERE id=? AND worker_id=? AND status IN ('ASSIGNED','RUNNING','CHECKPOINTING')"
             query += " AND version=?" if version is not None else " AND status='ASSIGNED' AND lease_token IS NULL"
             r=c.execute(query,(task_id,worker_id,version) if version is not None else (task_id,worker_id)).fetchone()
@@ -274,7 +290,7 @@ class Store:
             self.event(c,r["project_id"],"task.failed",{"task_id":task_id,"worker_id":worker_id,"reason":reason})
 
     def execution_event(self,task_id,worker_id,kind,details):
-        with self.db() as c:
+        with self.db(write=True) as c:
             r=c.execute("SELECT project_id,status,worker_id FROM tasks WHERE id=?",(task_id,)).fetchone()
             if not r or r["worker_id"]!=worker_id or r["status"] not in {"RUNNING","CHECKPOINTING"}:
                 raise ValueError("task is no longer executing")
@@ -299,6 +315,7 @@ class Store:
         with self.db() as c:
             for x in tasks:
                 tid=ids[x["key"]]; deps=x.get("depends",[])
+                if len(deps) != len(set(deps)): raise ValueError("task dependencies must be unique")
                 if x.get("priority","normal") not in {"critical","high","normal","low"}: raise ValueError("priority must be critical, high, normal, or low")
                 if any(d not in ids for d in deps): raise ValueError("dependency must name a task in this plan")
                 c.execute("INSERT INTO tasks(id,project_id,title,description,acceptance,capabilities,depends,status,created_at,priority) VALUES(?,?,?,?,?,?,?,?,?,?)",(tid,project_id,x["title"],x.get("description",""),x.get("acceptance",""),json.dumps(x.get("capabilities",[])),json.dumps(deps),"PENDING",now(),x.get("priority","normal")))
@@ -314,7 +331,10 @@ class Store:
                 for d in graph[k]:visit(d)
                 visiting.remove(k);done.add(k)
             for k in graph:visit(k)
-            c.execute("UPDATE tasks SET status='READY' WHERE project_id=? AND NOT EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=tasks.id AND p.status!='COMPLETED')",(project_id,))
+            c.executemany(
+                "UPDATE tasks SET status='READY' WHERE id=? AND status='PENDING'",
+                [(ids[task["key"]],) for task in tasks if not task.get("depends")],
+            )
             rows=[c.execute("SELECT * FROM tasks WHERE id=?",(tid,)).fetchone() for tid in ids.values()]
         return [self.task(r) for r in rows]
 
@@ -323,8 +343,8 @@ class Store:
 
     def claim(self, project_id: str, worker_id: str, lease_seconds=60, task_id: str | None=None):
         self.recover_expired()
-        token=str(uuid.uuid4()); expiry=datetime.now(timezone.utc)+timedelta(seconds=lease_seconds)
-        with self.db() as c:
+        with self.db(write=True) as c:
+            token=str(uuid.uuid4()); expiry=datetime.now(timezone.utc)+timedelta(seconds=lease_seconds)
             w=c.execute("SELECT * FROM workers WHERE id=? AND project_id=? AND online=1 AND deleted=0",(worker_id,project_id)).fetchone()
             if not w: raise KeyError("worker not registered")
             caps=set(json.loads(w["capabilities"]))
@@ -335,7 +355,7 @@ class Store:
                 AND NOT EXISTS(SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=t.id AND p.status!='COMPLETED')"""
             args=[project_id,worker_id]
             if task_id:query+=" AND t.id=?";args.append(task_id)
-            candidates=c.execute(query+" ORDER BY CASE t.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,t.created_at",args).fetchall()
+            candidates=c.execute(query+" ORDER BY "+PRIORITY_ORDER,args).fetchall()
             for r in candidates:
                 if not set(json.loads(r["capabilities"])) <= caps: continue
                 if c.execute("SELECT 1 FROM tasks WHERE worker_id=? AND id!=? AND status IN ('ASSIGNED','RUNNING','CHECKPOINTING')",(worker_id,r["id"])).fetchone(): continue
@@ -350,7 +370,7 @@ class Store:
     def transition(self, task_id, worker_id, token, version, state):
         if state not in STATES: raise ValueError("unknown task state")
         if state=="COMPLETED": raise PermissionError("task completion requires explicit reviewer approval")
-        with self.db() as c:
+        with self.db(write=True) as c:
             r=c.execute("SELECT * FROM tasks WHERE id=?",(task_id,)).fetchone()
             if not r: raise KeyError("task not found")
             if (r["worker_id"],r["lease_token"],r["version"]) != (worker_id,token,version): raise PermissionError("stale or invalid assignment lease")
@@ -363,17 +383,26 @@ class Store:
             self.event(c,r["project_id"],kind,{"task_id":task_id,"worker_id":worker_id,"state":state,"version":version})
     def review(self, task_id: str, decision: str):
         if decision not in {"approve","reject"}: raise ValueError("decision must be approve or reject")
-        with self.db() as c:
+        with self.db(write=True) as c:
             r=c.execute("SELECT * FROM tasks WHERE id=?",(task_id,)).fetchone()
             if not r: raise KeyError("task not found")
             if r["status"]!="VALIDATING": raise ValueError("task is not awaiting review")
+            checkpoint = c.execute(
+                "SELECT * FROM checkpoints WHERE task_id=? AND version=? AND worker_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1",
+                (task_id, r["version"], r["worker_id"]),
+            ).fetchone()
+            if decision == "approve":
+                if not checkpoint or checkpoint["review_status"] == "rejected":
+                    raise ValueError("approval requires a checkpoint from the current attempt")
+                actual = hashlib.sha256(checkpoint["patch"].encode("utf-8")).hexdigest()
+                if not hmac.compare_digest(actual, checkpoint["sha256"]):
+                    raise ValueError("stored checkpoint integrity check failed")
             if decision=="approve":
                 c.execute("UPDATE tasks SET status='COMPLETED' WHERE id=? AND status='VALIDATING'",(task_id,))
                 c.execute("UPDATE tasks SET status='READY' WHERE project_id=? AND status='PENDING' AND NOT EXISTS(SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=tasks.id AND p.status!='COMPLETED')",(r["project_id"],))
             else:
                 c.execute("UPDATE tasks SET status='READY',worker_id=NULL,lease_token=NULL,lease_until=NULL,version=version+1 WHERE id=? AND status='VALIDATING'",(task_id,))
-            checkpoint=c.execute("SELECT id FROM checkpoints WHERE task_id=? ORDER BY created_at DESC LIMIT 1",(task_id,)).fetchone()
-            if checkpoint:
+            if checkpoint and checkpoint["review_status"] == "pending":
                 status="approved" if decision=="approve" else "rejected"
                 c.execute("UPDATE checkpoints SET review_status=? WHERE id=?",(status,checkpoint["id"]))
                 c.execute("INSERT INTO checkpoint_reviews VALUES(?,?,?,?)",(str(uuid.uuid4()),checkpoint["id"],decision,now()))
@@ -383,7 +412,7 @@ class Store:
 
     def heartbeat(self, task_id: str, worker_id: str, token: str, version: int, lease_seconds: int = 60):
         expiry=(datetime.now(timezone.utc)+timedelta(seconds=lease_seconds)).isoformat()
-        with self.db() as c:
+        with self.db(write=True) as c:
             r=c.execute("SELECT * FROM tasks WHERE id=?",(task_id,)).fetchone()
             if not r: raise KeyError("task not found")
             if (r["worker_id"],r["lease_token"],r["version"]) != (worker_id,token,version): raise PermissionError("stale or invalid assignment lease")
@@ -396,10 +425,11 @@ class Store:
 
     def save_checkpoint(self, task_id: str, worker_id: str, token: str, version: int, branch: str | None, commit_hash: str | None, artifact: str, sha256: str, *, summary: str="", changed_files: list[str] | None=None):
         if len(artifact.encode("utf-8")) > 10_000_000: raise ValueError("checkpoint exceeds 10 MB")
-        if contains_potential_secret(artifact): raise ValueError("checkpoint withheld because it may contain credentials or sensitive files")
+        if contains_potential_secret(artifact) or contains_potential_secret(json.dumps([summary, changed_files or []])):
+            raise ValueError("checkpoint withheld because it may contain credentials or sensitive files")
         actual=hashlib.sha256(artifact.encode("utf-8")).hexdigest()
         if not hmac.compare_digest(actual,sha256): raise ValueError("checkpoint integrity check failed")
-        with self.db() as c:
+        with self.db(write=True) as c:
             r=c.execute("SELECT * FROM tasks WHERE id=?",(task_id,)).fetchone()
             if not r: raise KeyError("task not found")
             if (r["worker_id"],r["lease_token"],r["version"]) != (worker_id,token,version): raise PermissionError("stale or invalid assignment lease")
@@ -432,7 +462,7 @@ class Store:
 
     def review_checkpoint(self, checkpoint_id: str, decision: str):
         if decision not in {"approve","reject"}: raise ValueError("decision must be approve or reject")
-        with self.db() as c:
+        with self.db(write=True) as c:
             r=c.execute("SELECT * FROM checkpoints WHERE id=?",(checkpoint_id,)).fetchone()
             if not r: raise KeyError("checkpoint not found")
             if r["review_status"]!="pending": raise ValueError("checkpoint has already been reviewed")
@@ -444,10 +474,11 @@ class Store:
 
     def create_manual_checkpoint(self, task_id: str, branch: str, commit_hash: str, artifact: str, sha256: str, summary: str, changed_files: list[str]):
         if len(artifact.encode())>10_000_000: raise ValueError("checkpoint exceeds 10 MB")
-        if contains_potential_secret(artifact): raise ValueError("checkpoint withheld because it may contain credentials or sensitive files")
+        if contains_potential_secret(artifact) or contains_potential_secret(json.dumps([summary, changed_files])):
+            raise ValueError("checkpoint withheld because it may contain credentials or sensitive files")
         actual=hashlib.sha256(artifact.encode()).hexdigest()
         if not hmac.compare_digest(actual,sha256): raise ValueError("checkpoint integrity check failed")
-        with self.db() as c:
+        with self.db(write=True) as c:
             task=c.execute("SELECT project_id FROM tasks WHERE id=?",(task_id,)).fetchone()
             if not task: raise KeyError("task not found")
             parent=c.execute("SELECT id FROM checkpoints WHERE task_id=? ORDER BY created_at DESC LIMIT 1",(task_id,)).fetchone()
@@ -486,7 +517,8 @@ class Store:
     def update_task(self, task_id: str, values: dict):
         allowed={"title","description","acceptance","capabilities","depends","priority"}
         if not values or not set(values)<=allowed: raise ValueError("invalid task fields")
-        with self.db() as c:
+        if any(value is None for value in values.values()): raise ValueError("task fields cannot be null")
+        with self.db(write=True) as c:
             task=c.execute("SELECT * FROM tasks WHERE id=?",(task_id,)).fetchone()
             if not task:raise KeyError("task not found")
             if "priority" in values and values["priority"] not in {"critical","high","normal","low"}:raise ValueError("priority must be critical, high, normal, or low")
@@ -494,6 +526,7 @@ class Store:
             newdeps=values.get("depends")
             if newdeps is not None:
                 if task_id in newdeps:raise ValueError("task cannot depend on itself")
+                if len(newdeps) != len(set(newdeps)): raise ValueError("task dependencies must be unique")
                 for dep in newdeps:
                     if not c.execute("SELECT 1 FROM tasks WHERE id=? AND project_id=?",(dep,task["project_id"])).fetchone():raise ValueError("dependency is not in this project")
                 graph={r["id"]:set() for r in c.execute("SELECT id FROM tasks WHERE project_id=?",(task["project_id"],))}
@@ -521,7 +554,7 @@ class Store:
             return self.task(row)
 
     def cancel_task(self, task_id: str):
-        with self.db() as c:
+        with self.db(write=True) as c:
             r=c.execute("SELECT * FROM tasks WHERE id=?",(task_id,)).fetchone()
             if not r: raise KeyError("task not found")
             if r["status"] not in {"PENDING","READY","ASSIGNED","RUNNING","CHECKPOINTING","WAITING","BLOCKED","FAILED"}: raise ValueError("task cannot be cancelled in its current state")
@@ -530,7 +563,7 @@ class Store:
             return {"task_id":task_id,"status":"CANCELLED"}
 
     def retry_task(self, task_id: str):
-        with self.db() as c:
+        with self.db(write=True) as c:
             r=c.execute("SELECT * FROM tasks WHERE id=?",(task_id,)).fetchone()
             if not r: raise KeyError("task not found")
             if r["status"] not in {"FAILED","BLOCKED"}: raise ValueError("only failed or blocked tasks can be retried")

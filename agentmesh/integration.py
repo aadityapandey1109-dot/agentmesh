@@ -6,11 +6,12 @@ import subprocess
 import threading
 from pathlib import Path
 
-from .worktrees import WorktreeError, git
+from .security import child_environment
+from .worktrees import WorktreeError, Worktrees, git
 
 
 def git_bytes(repo, *args, data=None):
-    result = subprocess.run(["git", "-C", str(repo), *args], input=data,
+    result = subprocess.run(["git", "-C", str(repo), *args], input=data, env=child_environment(),
                             capture_output=True, timeout=60)
     if result.returncode:
         raise WorktreeError(result.stderr.decode("utf-8", "replace").strip() or "Git operation failed")
@@ -115,6 +116,10 @@ class Integrations:
             def save(state, **extra):
                 self.store.save_integration(checkpoint_id, cp["project_id"], state, {**record, **extra})
                 return self.store.integration_record(checkpoint_id)
+            if record["project_root"] != str(root) or any(
+                record[key] != details[key] for key in ("source_commit", "base_commit", "source_branch")
+            ):
+                return save("conflict", message="Checkpoint or project no longer matches the reviewed change.")
             if not record["target_branch"] or git(root, "branch", "--show-current") != record["target_branch"]:
                 return save("conflict", message="Target branch changed or is detached.")
             status = git(root, "status", "--porcelain=v1", "--untracked-files=all")
@@ -127,14 +132,36 @@ class Integrations:
                 git_bytes(root, "apply", "--check", "--binary", "-", data=patch)
             except WorktreeError as exc:
                 return save("conflict", message=str(exc))
-            save("applying", message="Applying reviewed changes.")
+            target_head = git(root, "rev-parse", "HEAD")
+            save("applying", message="Applying reviewed changes.", target_head=target_head)
             try:
                 git_bytes(root, "apply", "--binary", "-", data=patch)
             except WorktreeError as exc:
-                return save("failed", message=str(exc))
+                return save("failed", message=str(exc), target_head=target_head)
             return save("applied", message="Changes applied to the project working tree.",
                         working_tree=git(root, "status", "--porcelain=v1", "--untracked-files=all"),
-                        target_head=git(root, "rev-parse", "HEAD"))
+                        target_head=target_head)
+
+    def rollback_worktree(self, checkpoint_id, worktree_root):
+        with self.lock:
+            record = self.store.integration_record(checkpoint_id)
+            if not record:
+                raise KeyError("integration not found")
+            if record["state"] not in {"applied", "failed"} or not record.get("target_head"):
+                raise WorktreeError("No pre-application commit recorded for this integration.")
+            if record.get("rollback_worktree"):
+                return record["rollback_worktree"]
+            checkpoint = self.store.get_checkpoint(checkpoint_id)
+            project = self.store.get_project(checkpoint["project_id"])
+            root = Path(project["root"]).resolve()
+            if str(root) != record["project_root"]:
+                raise WorktreeError("Project no longer matches the recorded integration.")
+            restored = Worktrees(root, worktree_root).restore_to_separate_worktree(record["target_head"])
+            self.store.save_integration(
+                checkpoint_id, checkpoint["project_id"], record["state"],
+                {**record, "rollback_worktree": restored},
+            )
+            return restored
 
     def diff(self, checkpoint_id):
         _, root, details = self.describe(checkpoint_id)

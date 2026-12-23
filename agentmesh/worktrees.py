@@ -7,19 +7,20 @@ import re
 import subprocess
 import uuid
 from pathlib import Path
+from .security import child_environment
 
 class WorktreeError(RuntimeError): pass
 
 def git(repo: Path, *args: str) -> str:
-    proc=subprocess.run(["git","-C",str(repo),*args],text=True,capture_output=True,timeout=30)
+    proc=subprocess.run(["git","-C",str(repo),*args],env=child_environment(),text=True,capture_output=True,timeout=30)
     if proc.returncode: raise WorktreeError(proc.stderr.strip() or f"git exited {proc.returncode}")
     return proc.stdout.rstrip("\r\n")
 
 class Worktrees:
     def __init__(self, repo: str | Path, root: str | Path):
         self.repo=Path(repo).resolve(); self.root=Path(root).resolve()
-        if not (self.repo/".git").exists() and not git(self.repo,"rev-parse","--is-inside-work-tree")=="true":
-            raise WorktreeError("repository path is not a Git working tree")
+        if Path(git(self.repo, "rev-parse", "--show-toplevel")).resolve() != self.repo:
+            raise WorktreeError("project path must be the Git repository root")
         if self.repo==self.root or self.repo in self.root.parents or self.root in self.repo.parents:
             raise WorktreeError("worktree storage must be outside the project repository")
         self.root.mkdir(parents=True,exist_ok=True)
@@ -58,9 +59,9 @@ class Worktrees:
         untracked=[]
         untracked_paths=set(git(work,"ls-files","--others","--exclude-standard","-z").split("\0"))
         for name in changed:
-            target=(work/name).resolve()
-            if work not in target.parents and target!=work: raise WorktreeError("changed path resolves outside worktree")
-            if target.is_symlink(): raise WorktreeError("symlink changes need manual review")
+            target = work / name
+            if any(path.is_symlink() for path in (target, *target.parents) if work in path.parents):
+                raise WorktreeError("symlink changes need manual review")
             if target.is_file() and name in untracked_paths:
                 # Include untracked files in a recoverable unified artifact.
                 if target.stat().st_size > 2_000_000: raise WorktreeError("untracked file exceeds checkpoint limit")
@@ -74,7 +75,7 @@ class Worktrees:
         if not inspection["files"]: return {**inspection,"created_commit":False}
         pending=self._changed_paths(work)
         if not pending: return {**inspection,"created_commit":False}
-        git(work,"add","-A","--",*pending)
+        git(work,"--literal-pathspecs","add","-A","--",*pending)
         parent=git(work,"rev-parse","HEAD")
         tree=git(work,"write-tree")
         commit=subprocess.run(["git","-C",str(work),"-c","user.name=AgentMesh","-c","user.email=agentmesh@localhost","commit-tree",tree,"-p",parent,"-m",message],text=True,capture_output=True,timeout=30)
@@ -110,10 +111,17 @@ class Worktrees:
 
     def restore(self, commit_hash: str) -> dict:
         preview=self.preview_restore(commit_hash)
+        return {**preview, **self.restore_to_separate_worktree(commit_hash)}
+
+    def restore_to_separate_worktree(self, commit_hash: str) -> dict:
+        """Check out a recovery snapshot without changing the project's files or index."""
+        if not re.fullmatch(r"[0-9a-fA-F]{40,64}", commit_hash):
+            raise WorktreeError("invalid commit identifier")
+        git(self.repo, "cat-file", "-e", f"{commit_hash}^{{commit}}")
         ident=uuid.uuid4().hex[:12]; branch=f"agentmesh/restore/{ident}"; path=(self.root/f"restore-{ident}").resolve()
         if self.root not in path.parents: raise WorktreeError("restoration path escaped configured root")
         git(self.repo,"worktree","add","-b",branch,str(path),commit_hash)
-        return {**preview,"branch":branch,"worktree_path":str(path)}
+        return {"commit_hash": commit_hash, "branch": branch, "worktree_path": str(path)}
 
     def cleanup(self, path: str | Path, *, delete_branch=False):
         work=Path(path).resolve()

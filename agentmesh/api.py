@@ -288,9 +288,9 @@ def review(task_id: str, body: ReviewIn):
 @app.post("/api/projects/{project_id}/auto-assign", dependencies=[Depends(authorized)])
 def auto_assign(project_id: str, body: AutoAssignIn):
     try:
-        task=store.auto_assign(project_id,body.task_id)
-        return {"task":task}
-    except ValueError as e: raise HTTPException(409,str(e))
+        return {"task": store.auto_assign(project_id, body.task_id)}
+    except KeyError as exc:
+        raise HTTPException(404, exc.args[0]) from exc
 
 
 @app.get("/api/projects/{project_id}/checkpoints", dependencies=[Depends(authorized)])
@@ -384,6 +384,11 @@ def integration_review(checkpoint_id: str, body: ReviewIn):
 @app.post("/api/checkpoints/{checkpoint_id}/integration/apply", dependencies=[Depends(authorized)])
 def integration_apply(checkpoint_id: str):
     return operation(integrations.apply, checkpoint_id)
+
+
+@app.post("/api/checkpoints/{checkpoint_id}/integration/rollback-worktree", dependencies=[Depends(authorized)])
+def integration_rollback_worktree(checkpoint_id: str):
+    return operation(integrations.rollback_worktree, checkpoint_id, WORKTREE_ROOT)
 
 
 @app.get("/api/projects/{project_id}/preview", dependencies=[Depends(authorized)])

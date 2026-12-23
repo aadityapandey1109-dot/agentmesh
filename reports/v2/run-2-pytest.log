@@ -1,0 +1,9 @@
+......sss..s.......ss...............                                     [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_integration_delivery.py:146: Set AGENTMESH_VITE_CLI to an existing Vite CLI for this test
+SKIPPED [1] tests/test_integration_delivery.py:170: Existing calculator not available
+SKIPPED [1] tests/test_integration_delivery.py:203: Live Codex run is opt-in
+SKIPPED [1] tests/test_provider_results.py:15: Windows command wrapper
+SKIPPED [1] tests/test_scheduler.py:141: Windows PowerShell required
+SKIPPED [1] tests/test_scheduler.py:152: Windows PowerShell required
+30 passed, 6 skipped, 5 warnings in 18.09s

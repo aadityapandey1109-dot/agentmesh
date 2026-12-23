@@ -30,6 +30,9 @@ class StoreSmoke(unittest.TestCase):
         task=self.store.claim(self.project,worker["id"]); self.assertEqual(task["id"],tasks[0]["id"])
         self.store.transition(task["id"],worker["id"],task["lease_token"],task["version"],"RUNNING")
         with self.assertRaises(PermissionError): self.store.transition(task["id"],worker["id"],"stale",task["version"],"VALIDATING")
+        artifact = "test checkpoint"
+        self.store.save_checkpoint(task["id"], worker["id"], task["lease_token"], task["version"], None, None,
+                                   artifact, hashlib.sha256(artifact.encode()).hexdigest())
         self.store.transition(task["id"],worker["id"],task["lease_token"],task["version"],"VALIDATING")
         with self.assertRaisesRegex(PermissionError,"reviewer"):
             self.store.transition(task["id"],worker["id"],task["lease_token"],task["version"],"COMPLETED")
