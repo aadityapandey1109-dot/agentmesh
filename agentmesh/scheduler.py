@@ -22,6 +22,9 @@ class LocalClient:
     def failure(self, task_id, lease, reason):
         self.store.execution_event(task_id, lease["worker_id"], "task.error", {"reason": reason})
 
+    def worktree(self, task_id, lease, path):
+        self.store.execution_event(task_id, lease["worker_id"], "task.worktree", {"path": path})
+
     def request(self, method, path, payload=None):
         parts = path.strip("/").split("/")
         if method == "GET" and len(parts) == 3 and parts[1] == "projects":

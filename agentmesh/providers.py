@@ -34,8 +34,8 @@ class RunResult:
 
 class ProviderError(RuntimeError): pass
 
-def _capture(command: list[str], cwd: Path, timeout: int, env: dict[str,str] | None=None, cancel: threading.Event | None=None) -> tuple[int | None,str,str,bool,bool]:
-    proc=subprocess.Popen(command,cwd=cwd,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+def _capture(command: list[str], cwd: Path, timeout: int, env: dict[str,str] | None=None, cancel: threading.Event | None=None, input_text: str | None=None) -> tuple[int | None,str,str,bool,bool]:
+    proc=subprocess.Popen(command,cwd=cwd,env=env,stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
     out=bytearray(); err=bytearray()
     def drain(pipe,buf):
         while True:
@@ -44,6 +44,16 @@ def _capture(command: list[str], cwd: Path, timeout: int, env: dict[str,str] | N
             if len(buf)<MAX_OUTPUT: buf.extend(data[:MAX_OUTPUT-len(buf)])
     threads=[threading.Thread(target=drain,args=(proc.stdout,out),daemon=True),threading.Thread(target=drain,args=(proc.stderr,err),daemon=True)]
     for t in threads:t.start()
+    def write_input():
+        try:
+            proc.stdin.write(input_text.encode("utf-8"))
+            proc.stdin.close()
+        except (BrokenPipeError,OSError):
+            pass
+    writer=None
+    if input_text is not None:
+        writer=threading.Thread(target=write_input,daemon=True)
+        writer.start()
     timed_out=False; cancelled=False; deadline=time.monotonic()+timeout
     while proc.poll() is None:
         if cancel and cancel.is_set(): cancelled=True; break
@@ -54,6 +64,7 @@ def _capture(command: list[str], cwd: Path, timeout: int, env: dict[str,str] | N
         try: proc.wait(timeout=3)
         except subprocess.TimeoutExpired: proc.kill(); proc.wait()
     rc=proc.returncode
+    if writer: writer.join(timeout=3)
     for t in threads:t.join(timeout=3)
     if proc.stdout: proc.stdout.close()
     if proc.stderr: proc.stderr.close()
@@ -61,6 +72,7 @@ def _capture(command: list[str], cwd: Path, timeout: int, env: dict[str,str] | N
 
 class Provider:
     name="provider"; candidates=(); capabilities=("coding",)
+    stdin_prompt=False
     def locate(self):
         for candidate in self.candidates:
             found=shutil.which(candidate)
@@ -87,15 +99,16 @@ class Provider:
         executable=self.locate()
         if not executable:raise ProviderError(f"{self.name} CLI is unavailable")
         start=time.monotonic()
-        try: rc,out,err,timed,cancelled=_capture(self.command(executable,task),work,timeout,cancel=cancel)
+        try: rc,out,err,timed,cancelled=_capture(self.command(executable,task),work,timeout,cancel=cancel,input_text=task if self.stdin_prompt else None)
         except OSError as exc:return RunResult(self.name,None,"","",time.monotonic()-start,False,None,str(exc))
         error="cancelled after lease loss" if cancelled else ("timed out" if timed else (f"provider exited with status {rc}" if rc else None))
         return RunResult(self.name,rc,out,err,time.monotonic()-start,timed,self.usage(out),error)
 
 class CodexProvider(Provider):
     name="codex"; candidates=("codex",); capabilities=("coding","shell","workspace-write")
+    stdin_prompt=True
     def auth_command(self, executable):return [executable,"login","status"]
-    def command(self, executable, task):return [executable,"exec","--json","--sandbox","workspace-write","--ephemeral",task]
+    def command(self, executable, task):return [executable,"exec","--json","--sandbox","workspace-write","--ephemeral","-"]
     def usage(self, stdout):
         usage=None
         for line in stdout.splitlines():

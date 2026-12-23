@@ -32,6 +32,10 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000) and enter the temporary toke
 
 For a simulated task, create a project pointing to a disposable Git repository with an initial commit. Register a **Simulated Worker**, create a task and click **Assign**. The application scheduler starts the assigned worker automatically. Inspect the task logs and checkpoint, then approve the task to complete it. Keep the coordinator running.
 
+The workspace lists tasks by default. Open **Details** on a task to see its result, changed files, worktree location and activity. Worker, checkpoint and restoration controls are under **Project tools**. Worktrees are stored under `.agentmesh/worktrees` by default. Changes remain in the task worktree until you choose how to integrate them into the project.
+
+Codex receives the task prompt through standard input. A coding task that returns without changing files is marked failed so it can be reviewed and retried. Restart the coordinator and refresh the browser after updating AgentMesh.
+
 The simulated worker accepts `simulation: report` (the default), `simulation: echo` with a separate `message: hello` line, or `simulation: fail` in the task description. It writes a deterministic report in an isolated worktree. A manual worker requires an external operator to claim and handle its assignments through the API. AI workers require their respective locally installed CLI.
 
 Stop the coordinator with Ctrl+C. Restart it after updating the application so the scheduler and dashboard changes take effect. Database upgrades create a backup alongside the existing SQLite file.

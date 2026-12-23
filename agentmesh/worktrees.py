@@ -13,7 +13,7 @@ class WorktreeError(RuntimeError): pass
 def git(repo: Path, *args: str) -> str:
     proc=subprocess.run(["git","-C",str(repo),*args],text=True,capture_output=True,timeout=30)
     if proc.returncode: raise WorktreeError(proc.stderr.strip() or f"git exited {proc.returncode}")
-    return proc.stdout.strip()
+    return proc.stdout.rstrip("\r\n")
 
 class Worktrees:
     def __init__(self, repo: str | Path, root: str | Path):
@@ -29,24 +29,39 @@ class Worktrees:
         branch=f"agentmesh/{safe}-v{version}-{uuid.uuid4().hex[:8]}"
         path=(self.root/f"{safe}-v{version}-{uuid.uuid4().hex[:8]}").resolve()
         if self.root not in path.parents: raise WorktreeError("worktree path escaped configured root")
-        git(self.repo,"worktree","add","-b",branch,str(path),"HEAD")
-        return {"path":str(path),"branch":branch}
+        base=git(self.repo,"rev-parse","HEAD")
+        git(self.repo,"worktree","add","-b",branch,str(path),base)
+        return {"path":str(path),"branch":branch,"base_commit":base}
 
-    def inspect(self, path: str | Path) -> dict:
+    def _changed_paths(self, work):
+        records=iter(git(work,"status","--porcelain=v1","-z","--untracked-files=all").split("\0"))
+        paths=[]
+        for record in records:
+            if not record: continue
+            paths.append(record[3:])
+            if "R" in record[:2] or "C" in record[:2]:
+                next(records,None)
+        return paths
+
+    def inspect(self, path: str | Path, base_commit: str | None=None) -> dict:
         work=Path(path).resolve()
         if self.root not in work.parents: raise WorktreeError("worktree is outside the configured directory")
         if Path(git(work,"rev-parse","--show-toplevel")).resolve() != work: raise WorktreeError("invalid worktree")
-        status=git(work,"status","--porcelain=v1","--untracked-files=all")
-        changed=[line[3:] for line in status.splitlines() if len(line)>=4]
+        changed=self._changed_paths(work)
+        if base_commit:
+            committed=git(work,"diff","--name-only","-z",base_commit,"HEAD","--").split("\0")
+            changed=list(dict.fromkeys(changed+[name for name in committed if name]))
         if any(Path(name).is_absolute() or ".." in Path(name).parts for name in changed): raise WorktreeError("unsafe changed path")
         if len(changed)>500: raise WorktreeError("checkpoint contains too many changed files")
-        patch=git(work,"diff","--binary","HEAD","--")
+        patch=git(work,"diff","--binary",base_commit or "HEAD","--")
+        if patch: patch += "\n"
         untracked=[]
+        untracked_paths=set(git(work,"ls-files","--others","--exclude-standard","-z").split("\0"))
         for name in changed:
             target=(work/name).resolve()
             if work not in target.parents and target!=work: raise WorktreeError("changed path resolves outside worktree")
             if target.is_symlink(): raise WorktreeError("symlink changes need manual review")
-            if target.is_file() and name not in patch:
+            if target.is_file() and name in untracked_paths:
                 # Include untracked files in a recoverable unified artifact.
                 if target.stat().st_size > 2_000_000: raise WorktreeError("untracked file exceeds checkpoint limit")
                 untracked.append((name,target.read_bytes()))
@@ -54,10 +69,12 @@ class Worktrees:
         blob=patch.encode()+b"".join(b"\0"+name.encode()+b"\0"+content for name,content in untracked)
         return {"branch":git(work,"branch","--show-current"),"commit":git(work,"rev-parse","HEAD"),"files":changed,"patch":patch,"untracked":[{"path":n,"content":b.decode("utf-8","replace")} for n,b in untracked],"sha256":hashlib.sha256(blob).hexdigest()}
 
-    def commit_checkpoint(self, path: str | Path, message: str="AgentMesh task checkpoint") -> dict:
-        work=Path(path).resolve(); inspection=self.inspect(work)
+    def commit_checkpoint(self, path: str | Path, message: str="AgentMesh task checkpoint", base_commit: str | None=None) -> dict:
+        work=Path(path).resolve(); inspection=self.inspect(work,base_commit)
         if not inspection["files"]: return {**inspection,"created_commit":False}
-        git(work,"add","-A","--",*inspection["files"])
+        pending=self._changed_paths(work)
+        if not pending: return {**inspection,"created_commit":False}
+        git(work,"add","-A","--",*pending)
         parent=git(work,"rev-parse","HEAD")
         tree=git(work,"write-tree")
         commit=subprocess.run(["git","-C",str(work),"-c","user.name=AgentMesh","-c","user.email=agentmesh@localhost","commit-tree",tree,"-p",parent,"-m",message],text=True,capture_output=True,timeout=30)

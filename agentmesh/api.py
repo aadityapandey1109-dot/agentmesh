@@ -19,7 +19,8 @@ from .diagnostics import log_event
 from .scheduler import Scheduler
 from .providers import provider_info
 from .store import Store
-from .worktrees import WorktreeError, Worktrees
+from .worktrees import WorktreeError, Worktrees, git
+from .results import human_summary
 
 DATA = Path(os.environ.get("AGENTMESH_DATA", "./.agentmesh")).expanduser().resolve()
 WORKTREE_ROOT = Path(os.environ.get("AGENTMESH_WORKTREES", str(DATA / "worktrees"))).expanduser().resolve()
@@ -237,6 +238,27 @@ def task_logs(task_id: str):
     if not task: raise HTTPException(404,"task not found")
     return {"events":store.task_events(task["project_id"],task_id)}
 
+@app.get("/api/tasks/{task_id}/result", dependencies=[Depends(authorized)])
+def task_result(task_id: str):
+    task=store.get_task(task_id)
+    if not task: raise HTTPException(404,"task not found")
+    events=store.task_events(task["project_id"],task_id)
+    checkpoint=store.latest_checkpoint(task_id)
+    path=next((e["payload"].get("path") for e in reversed(events) if e["event_type"]=="task.worktree"),None)
+    if checkpoint and not path and checkpoint["branch"]:
+        project=store.get_project(task["project_id"])
+        try:
+            current=None
+            for line in git(Path(project["root"]),"worktree","list","--porcelain").splitlines():
+                if line.startswith("worktree "): current=line[9:]
+                elif line=="branch refs/heads/"+checkpoint["branch"]: path=current; break
+        except (WorktreeError,OSError): pass
+    result=None
+    if checkpoint:
+        result={"checkpoint_id":checkpoint["id"],"summary":human_summary(checkpoint["summary"]),
+                "files":checkpoint["changed_files"],"branch":checkpoint["branch"],"commit":checkpoint["commit_hash"]}
+    return {"task":task,"result":result,"worktree_path":path,"events":events}
+
 
 @app.get("/api/tasks/{task_id}/checkpoints/latest", dependencies=[Depends(authorized)])
 def latest_checkpoint(task_id: str):
@@ -252,7 +274,10 @@ def review(task_id: str, body: ReviewIn):
 
 
 @app.get("/api/projects/{project_id}/checkpoints", dependencies=[Depends(authorized)])
-def list_checkpoints(project_id: str): return {"checkpoints": store.list_checkpoints(project_id)}
+def list_checkpoints(project_id: str):
+    rows=store.list_checkpoints(project_id)
+    for row in rows: row["summary"]=human_summary(row["summary"])
+    return {"checkpoints":rows}
 
 
 @app.post("/api/projects/{project_id}/checkpoints/manual", dependencies=[Depends(authorized)])
@@ -278,6 +303,7 @@ def get_checkpoint(checkpoint_id: str):
     try: checkpoint = store.get_checkpoint(checkpoint_id)
     except ValueError as e: raise HTTPException(500, str(e))
     if not checkpoint: raise HTTPException(404, "checkpoint not found")
+    checkpoint["summary"]=human_summary(checkpoint["summary"])
     return checkpoint
 
 
