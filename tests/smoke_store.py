@@ -91,7 +91,7 @@ class StoreSmoke(unittest.TestCase):
         first=provider.run("do a task",workspace)
         content=(workspace/"agentmesh-simulation.md").read_text()
         self.assertEqual(first.returncode,0)
-        self.assertIn("Task prompt digest:",content)
+        self.assertIn('"digest":',content)
         with self.assertRaisesRegex(Exception,"already exists"):
             provider.run("do a task",workspace)
 
@@ -104,6 +104,10 @@ class StoreSmoke(unittest.TestCase):
         saved=self.store.save_checkpoint(task["id"],worker["id"],assigned["lease_token"],assigned["version"],"branch",None,artifact,hashlib.sha256(artifact.encode()).hexdigest())
         self.assertEqual(self.store.latest_checkpoint(task["id"])["id"],saved["id"])
         time.sleep(.16)
+        self.store.set_worker_online(self.project,worker["id"],False)
+        self.store.recover_expired()
+        self.assertEqual(self.store.get_task(task["id"])["status"],"FAILED")
+        self.store.retry_task(task["id"])
         replacement=self.store.claim(self.project,other["id"])
         self.assertEqual(replacement["id"],task["id"])
         with self.assertRaises(PermissionError): self.store.transition(task["id"],worker["id"],assigned["lease_token"],assigned["version"],"RUNNING")
@@ -175,7 +179,7 @@ class StoreSmoke(unittest.TestCase):
         """);db.commit();db.close()
         Store(path)
         db=sqlite3.connect(path)
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],2)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],5)
         self.assertEqual(db.execute("SELECT name FROM projects WHERE id='legacy-project'").fetchone()[0],"Legacy")
         self.assertEqual(db.execute("SELECT title FROM tasks WHERE id='legacy-task'").fetchone()[0],"Keep me")
         migrated=db.execute("SELECT project_id,review_status,changed_files FROM checkpoints WHERE id='legacy-checkpoint'").fetchone()

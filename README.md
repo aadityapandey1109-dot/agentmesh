@@ -6,11 +6,11 @@ AgentMesh is a local first, single machine coordinator for authorized coding wor
 
 - Local bearer token API and dashboard at `http://127.0.0.1:8000`.
 - Project scoped task plans, dependency gating, worker capabilities, leases, cancellation, retry, and editing.
-- SQLite schema v2 with v1 migration, task history, checkpoint lineage, review records, and restoration records.
+- SQLite schema v5 with automatic backups before upgrades, task priorities, task history, checkpoint lineage, review records, and restoration records.
 - In-memory project isolated WebSocket updates plus a durable HTTP event log.
 - Deterministic `simulated` provider plus Codex, Claude Code, and Antigravity CLI adapters using the user's existing sign-in.
 - Worktree based checkpoint commits, secret heuristic, checkpoint preview/review, and restoration to a separate worktree.
-- No merge, push, deploy, LAN, or multi-device features.
+- Project delivery supports explicit confirmed local commits and Git pushes; it has no deployment, LAN, or multi-device features.
 
 See [REPAIR_VERIFICATION_REPORT.md](REPAIR_VERIFICATION_REPORT.md) for V2.3 verification and [LOCAL_VERIFICATION_REPORT.md](LOCAL_VERIFICATION_REPORT.md) for the earlier Codex trial.
 
@@ -30,7 +30,7 @@ python -m venv .venv
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000) and enter the temporary token displayed in the terminal. The launcher uses an existing `AGENTMESH_TOKEN` environment variable if one is set. Press Ctrl+C to stop the coordinator.
 
-For a simulated task, create a project pointing to a disposable Git repository with an initial commit. Register a **Simulated Worker**, create a task and click **Assign**. The application scheduler starts the assigned worker automatically. Inspect the task logs and checkpoint, then approve the task to complete it. Keep the coordinator running.
+For a simulated task, create a project pointing to a disposable Git repository with an initial commit. Register a **Simulated Worker**, create a task and click **Assign** or **Auto assign**. Automatic assignment picks a ready task by priority and an idle worker with matching capabilities. The application scheduler starts the assigned worker automatically. Inspect the task logs and checkpoint, then approve the task to complete it. Keep the coordinator running.
 
 The workspace lists tasks by default. Open **Details** on a task to see its result, changed files, worktree location and activity. Worker, checkpoint and restoration controls are under **Project tools**. Worktrees are stored under `.agentmesh/worktrees` by default. Changes remain in the task worktree until you choose how to integrate them into the project.
 

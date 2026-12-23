@@ -1,0 +1,9 @@
+area,feature,status,evidence
+upstream,repository and license audit,complete,../audit/UPSTREAM_AUDIT.md
+scheduler,priority ordering,complete,agentmesh/store.py schema v5 and claim ordering
+scheduler,automatic capable worker assignment,complete,agentmesh/store.py and agentmesh/api.py
+recovery,lease expiry and retry,complete,tests and reports/testing/RECOVERY_TEST_REPORT.md
+quality,full pytest suite five runs,complete,reports/testing/run-1.log through run-5.log
+security,local security review,complete,../audit/SECURITY_REVIEW.md
+platform,Windows validation,pending,Windows host unavailable
+release,GitHub push,pending,user approval required

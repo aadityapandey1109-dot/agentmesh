@@ -65,7 +65,7 @@ def authorized(authorization: str | None = Header(default=None)):
 class ProjectIn(BaseModel): name: str = Field(min_length=1, max_length=120); root: str = Field(min_length=1)
 class WorkerIn(BaseModel): name: str = Field(min_length=1, max_length=120); provider: str; capabilities: list[str] = []
 class WorkerPatch(BaseModel): name: str | None = Field(default=None, min_length=1, max_length=120); capabilities: list[str] | None = None
-class TaskIn(BaseModel): key: str; title: str; description: str = ""; acceptance: str = ""; capabilities: list[str] = []; depends: list[str] = []
+class TaskIn(BaseModel): key: str; title: str; description: str = ""; acceptance: str = ""; capabilities: list[str] = []; depends: list[str] = []; priority: Literal["critical", "high", "normal", "low"] = "normal"
 class PlanIn(BaseModel): tasks: list[TaskIn] = Field(min_length=1)
 class ClaimIn(BaseModel): worker_id: str; lease_seconds: int = Field(default=60, ge=5, le=900); task_id: str | None = None
 class AssignIn(ClaimIn): task_id: str
@@ -75,7 +75,8 @@ class HeartbeatIn(BaseModel): worker_id: str; lease_token: str; version: int; le
 class ProgressIn(HeartbeatIn): stage: Literal["execution started", "execution finished"]
 class ReviewIn(BaseModel): decision: Literal["approve", "reject"]
 class ManualCheckpointIn(BaseModel): branch: str; commit_hash: str; artifact: str = Field(max_length=10_000_000); sha256: str; summary: str = ""; changed_files: list[str] = []
-class TaskPatch(BaseModel): title: str | None = None; description: str | None = None; acceptance: str | None = None; capabilities: list[str] | None = None; depends: list[str] | None = None
+class TaskPatch(BaseModel): title: str | None = None; description: str | None = None; acceptance: str | None = None; capabilities: list[str] | None = None; depends: list[str] | None = None; priority: Literal["critical", "high", "normal", "low"] | None = None
+class AutoAssignIn(BaseModel): task_id: str | None = None
 class RestoreIn(BaseModel): checkpoint_id: str
 class DeliveryCommit(BaseModel): paths: list[str]; message: str; confirmed: bool = False
 class DeliveryPush(BaseModel): remote: str = "origin"; branch: str; confirmed: bool = False
@@ -282,6 +283,14 @@ def review(task_id: str, body: ReviewIn):
     try: return store.review(task_id, body.decision)
     except KeyError as e: raise HTTPException(404, str(e))
     except ValueError as e: raise HTTPException(409, str(e))
+
+
+@app.post("/api/projects/{project_id}/auto-assign", dependencies=[Depends(authorized)])
+def auto_assign(project_id: str, body: AutoAssignIn):
+    try:
+        task=store.auto_assign(project_id,body.task_id)
+        return {"task":task}
+    except ValueError as e: raise HTTPException(409,str(e))
 
 
 @app.get("/api/projects/{project_id}/checkpoints", dependencies=[Depends(authorized)])
