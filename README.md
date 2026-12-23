@@ -18,9 +18,9 @@ The current API reports version **2.4**. SQLite schema **v5** includes task prio
 
 - Use the deterministic `simulated` provider for a local demo, `manual` workers for an external operator using the API, or local `codex`, `claude`, and `antigravity` CLI adapters.
 - Workers declare capabilities. Assignment checks that a worker has every capability required by the task.
-- Assign a task manually or use **Auto assign**. Automatic assignment chooses the highest-priority ready task and an online, idle worker whose capabilities match. It does not select an external provider or start an unassigned task.
+- Assign a task manually or use **Auto assign**. Automatic assignment picks the highest priority ready task that has a compatible online, idle worker.
 - The coordinator scheduler starts assigned local workers. Leases, heartbeats, retries, worker online/offline state, concurrency checks, cancellation, and recovery are persisted or reconciled through SQLite.
-- A task whose lease expires can be reassigned while its assigned worker remains available and retry limits permit. Otherwise it becomes failed and requires an explicit retry.
+- If a lease expires before execution starts, the same online worker can claim the assignment again if the attempt limit allows it. If a lease expires during execution or checkpointing, the task fails and requires an explicit retry.
 
 ### Isolated work and human review
 
@@ -59,7 +59,7 @@ AgentMesh does not provide an OS-level sandbox for provider processes. Provider 
 ### macOS and Linux
 
 ```sh
-git clone https://github.com/aadityapandey1109-dot/agentmesh.git
+git clone --branch agentmesh_combined https://github.com/aadityapandey1109-dot/agentmesh.git
 cd agentmesh
 python3 -m venv .venv
 . .venv/bin/activate
@@ -70,17 +70,19 @@ python -m agentmesh
 
 ### Windows PowerShell
 
-Install Python 3.11+ and Git, then run from the repository directory:
+Install Python 3.11+ and Git, then open PowerShell:
 
 ```powershell
+git clone --branch agentmesh_combined https://github.com/aadityapandey1109-dot/agentmesh.git
+cd agentmesh
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e '.[test]'
-.scripts\start-agentmesh.ps1
+.\scripts\start-agentmesh.ps1
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000) and enter the token shown by the launcher. `AGENTMESH_TOKEN` can be set in the environment; otherwise the launcher creates a temporary token for that run. Stop the coordinator with Ctrl+C.
+After starting AgentMesh on either platform, open [the local dashboard](http://127.0.0.1:8000) and enter the configured token. The PowerShell launcher displays a temporary token when it creates one. Stop the coordinator with Ctrl+C.
 
-The service refuses to start without a coordinator token. Keep the token private and do not expose the service on a LAN or public interface.
+Authenticated routes require a configured token. Keep the token private and run the service on loopback.
 
 ### Optional data locations
 
@@ -96,8 +98,8 @@ For isolation, choose a worktree directory outside the registered project reposi
 ## First task
 
 1. Open the dashboard, enter the coordinator token, and create a project pointing to an existing Git repository with an initial commit.
-2. Register a **Simulated Worker** with the capability required by the task (the default task capability can be `coding`).
-3. Create a task and set its priority, description, acceptance criteria, and capabilities.
+2. Under **Project tools**, register a **Simulated Worker**.
+3. Create a task and enter its title, description, acceptance criteria, and priority. Use the API example below to create a plan with dependencies or required capabilities.
 4. Click **Assign** to choose an idle worker, or **Auto assign** to select a ready task and compatible idle worker by priority.
 5. Inspect the task details and checkpoint. Approve or reject the changes. After approval, use **Apply to Project** to apply them to the registered checkout.
 6. Review and test the applied diff. Use **Git Delivery** if you want to create a commit or push the current branch; each action asks for confirmation.
@@ -165,7 +167,7 @@ An example task payload with priority and a capability requirement:
 }
 ```
 
-The `POST /api/projects/{project_id}/auto-assign` request may include `{"task_id":"..."}` to target a specific ready task. With an empty body, it selects among eligible tasks by priority. If there is no eligible task and compatible idle worker, the response contains `"task": null`.
+Send `{}` to `POST /api/projects/{project_id}/auto-assign` to select an eligible task by priority. Send `{"task_id":"..."}` to target a specific ready task. If no ready task can be matched to a compatible idle worker, the response contains `"task": null`.
 
 ## Security and operating boundaries
 
@@ -198,5 +200,6 @@ In the local macOS verification for this branch, five separate full-suite runs e
 - [Troubleshooting](TROUBLESHOOTING.md) · [Roadmap](docs/ROADMAP.md)
 - [Upstream audit](reports/audit/UPSTREAM_AUDIT.md) · [Security review](reports/audit/SECURITY_REVIEW.md) · [Edge-case matrix](reports/audit/EDGE_CASE_MATRIX.md)
 - [Final build report](reports/FINAL_REPORT.md)
+- [Apache 2.0 license](LICENSE)
 
 Upstream projects were audited for design and license compatibility; no upstream source was copied into AgentMesh. Multica's additional custom license terms were a reason not to reuse its code. Go, npm, and pnpm were unavailable in the audit environment, so upstream Go/Node builds were not run. Windows runtime validation, dependency vulnerability scanning, and penetration testing remain outside the local verification scope.
