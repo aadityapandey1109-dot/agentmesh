@@ -4,7 +4,7 @@ Audit date: 2026-12-23. Repository content was inspected through the GitHub conn
 
 ## Primary repository
 
-`aadityapandey1109-dot/agentmesh`, default branch `main`, was inspected at commit `9224a241ec3eef6325b09a24d515a6e09841d47e`. Its complete tree contains five files: `LICENSE`, `README.md`, `docs/IMPLEMENTATION_MASTER_PROMPT.md`, and `docs/assets/agentmesh-banner.svg` (plus the `docs` directories). The README explicitly identifies the repository as a design and documentation preview and says development source has not been uploaded. No app source, dependency manifest, test suite, migration, provider connector, or executable exists there.
+`aadityapandey1109-dot/agentmesh`, default branch `main`, was inspected at commit `9224a241ec3eef6325b09a24d515a6e09841d47e`. Its complete tree contains four files: `LICENSE`, `README.md`, `docs/IMPLEMENTATION_MASTER_PROMPT.md`, and `docs/assets/agentmesh-banner.svg` (plus the `docs` directories). The README explicitly identifies the repository as a design and documentation preview and says development source has not been uploaded. No app source, dependency manifest, test suite, migration, provider connector, or executable exists there.
 
 No Git checkout was found under the available `Documents/Codex` workspace. Direct `git clone` was attempted and failed because the environment could not resolve `github.com`. The owner authorized independent implementation from the published design in this conversation.
 
