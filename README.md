@@ -12,7 +12,7 @@ AgentMesh is a local first, single machine coordinator for authorized coding wor
 - Worktree based checkpoint commits, secret heuristic, checkpoint preview/review, and restoration to a separate worktree.
 - No merge, push, deploy, LAN, or multi-device features.
 
-See [LOCAL_VERIFICATION_REPORT.md](LOCAL_VERIFICATION_REPORT.md) for Windows functional checks, browser verification and the limitations of the live Codex trial.
+See [REPAIR_VERIFICATION_REPORT.md](REPAIR_VERIFICATION_REPORT.md) for V2.3 verification and [LOCAL_VERIFICATION_REPORT.md](LOCAL_VERIFICATION_REPORT.md) for the earlier Codex trial.
 
 ## Quick start
 
@@ -30,16 +30,16 @@ python -m venv .venv
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000) and enter the temporary token displayed in the terminal. The launcher uses an existing `AGENTMESH_TOKEN` environment variable if one is set. Press Ctrl+C to stop the coordinator.
 
-For a simulated task, register a simulated worker in the dashboard and run the following in a second terminal with the same token set in `AGENTMESH_TOKEN`.
+For a simulated task, create a project pointing to a disposable Git repository with an initial commit. Register a **Simulated Worker**, create a task and click **Assign**. The application scheduler starts the assigned worker automatically. Inspect the task logs and checkpoint, then approve the task to complete it. Keep the coordinator running.
 
-```powershell
-.\.venv\Scripts\python.exe -m agentmesh.worker --project PROJECT_ID --worker WORKER_ID --provider simulated --repository C:\path\to\test-repo --worktrees C:\path\outside-repo\worktrees --once
-```
+The simulated worker accepts `simulation: report` (the default), `simulation: echo` with a separate `message: hello` line, or `simulation: fail` in the task description. It writes a deterministic report in an isolated worktree. A manual worker requires an external operator to claim and handle its assignments through the API. AI workers require their respective locally installed CLI.
+
+Stop the coordinator with Ctrl+C. Restart it after updating the application so the scheduler and dashboard changes take effect. Database upgrades create a backup alongside the existing SQLite file.
 
 Run the local functional checks with the command below. Windows Git installations with short path limits may require a short, disposable pytest base directory. See [LOCAL_VERIFICATION_REPORT.md](LOCAL_VERIFICATION_REPORT.md) for the checks performed.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_local_flow.py tests/test_store.py -k 'local_flow or cycle_rejected or capability_mismatch'
+.\.venv\Scripts\python.exe -m pytest -q tests/test_scheduler.py tests/test_recovery.py tests/test_local_flow.py tests/test_store.py tests/test_worker_failure.py
 ```
 
 ### Other platforms
