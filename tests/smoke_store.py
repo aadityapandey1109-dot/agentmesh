@@ -11,7 +11,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from agentmesh.store import Store
 from agentmesh.worktrees import Worktrees, WorktreeError
-from agentmesh.providers import Provider, CodexProvider, ClaudeCodeProvider, AntigravityProvider
+from agentmesh.providers import Provider, CodexProvider, ClaudeCodeProvider, AntigravityProvider, SimulatedProvider
 
 class StoreSmoke(unittest.TestCase):
     def setUp(self):
@@ -63,6 +63,37 @@ class StoreSmoke(unittest.TestCase):
         self.assertEqual(len(checkpoint["sha256"]),64)
         with self.assertRaisesRegex(WorktreeError,"uncommitted"):
             manager.cleanup(work)
+
+    def test_commit_checkpoint_and_restore_into_separate_worktree(self):
+        repo=Path(self.temp.name)/"repo-restore"; repo.mkdir()
+        subprocess.run(["git","init","-q",str(repo)],check=True)
+        (repo/"README.md").write_text("base\n")
+        subprocess.run(["git","-C",str(repo),"-c","user.name=Test","-c","user.email=test@example.invalid","add","README.md"],check=True)
+        subprocess.run(["git","-C",str(repo),"-c","user.name=Test","-c","user.email=test@example.invalid","commit","-qm","initial"],check=True)
+        manager=Worktrees(repo,Path(self.temp.name)/"restore-worktrees")
+        wt=manager.create("restore-task",1); work=Path(wt["path"])
+        (work/"result.txt").write_text("checkpoint payload\n")
+        checkpoint=manager.commit_checkpoint(work,"test checkpoint")
+        self.assertTrue(checkpoint["created_commit"])
+        self.assertEqual(checkpoint["files"],["result.txt"])
+        self.assertIn("checkpoint payload",checkpoint["untracked"][0]["content"])
+        self.assertEqual(manager.inspect(work)["files"],[])
+        preview=manager.preview_restore(checkpoint["commit"])
+        self.assertTrue(preview["project_clean"])
+        restored=manager.restore(checkpoint["commit"])
+        self.assertEqual((Path(restored["worktree_path"])/"result.txt").read_text(),"checkpoint payload\n")
+        self.assertNotEqual(Path(restored["worktree_path"]),repo)
+
+    def test_simulated_provider_is_deterministic_and_local(self):
+        workspace=Path(self.temp.name)/"simulated"; workspace.mkdir()
+        provider=SimulatedProvider()
+        self.assertTrue(provider.info().authenticated)
+        first=provider.run("do a task",workspace)
+        content=(workspace/"agentmesh-simulation.md").read_text()
+        self.assertEqual(first.returncode,0)
+        self.assertIn("Task prompt digest:",content)
+        with self.assertRaisesRegex(Exception,"already exists"):
+            provider.run("do a task",workspace)
 
     def test_checkpoint_integrity_and_expired_lease_reassignment(self):
         task=self.store.create_tasks(self.project,[{"key":"a","title":"A"}])[0]
@@ -131,11 +162,24 @@ class StoreSmoke(unittest.TestCase):
 
     def test_schema_migration_adds_acceptance(self):
         path=Path(self.temp.name)/"old.sqlite3"
-        db=sqlite3.connect(path);db.execute("CREATE TABLE tasks(id TEXT PRIMARY KEY,project_id TEXT,title TEXT,description TEXT,capabilities TEXT,depends TEXT,status TEXT,version INTEGER,worker_id TEXT,lease_token TEXT,lease_until TEXT,attempts INTEGER,created_at TEXT)");db.commit();db.close()
+        db=sqlite3.connect(path)
+        db.executescript("""
+        CREATE TABLE projects(id TEXT PRIMARY KEY,name TEXT NOT NULL,root TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE tasks(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,acceptance TEXT NOT NULL DEFAULT '',capabilities TEXT NOT NULL,depends TEXT NOT NULL,status TEXT NOT NULL,version INTEGER NOT NULL DEFAULT 0,worker_id TEXT,lease_token TEXT,lease_until TEXT,attempts INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL);
+        CREATE TABLE checkpoints(id TEXT PRIMARY KEY,task_id TEXT NOT NULL,worker_id TEXT NOT NULL,version INTEGER NOT NULL,branch TEXT,commit_hash TEXT,patch TEXT NOT NULL,sha256 TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE task_dependencies(task_id TEXT NOT NULL,depends_on TEXT NOT NULL,PRIMARY KEY(task_id,depends_on));
+        INSERT INTO projects VALUES('legacy-project','Legacy','/legacy','2026-01-01T00:00:00+00:00');
+        INSERT INTO tasks VALUES('legacy-task','legacy-project','Keep me','description','criteria','[]','[]','COMPLETED',1,NULL,NULL,NULL,1,'2026-01-01T00:00:00+00:00');
+        INSERT INTO checkpoints VALUES('legacy-checkpoint','legacy-task','worker',1,'agentmesh/old','deadbeef','artifact','sha','2026-01-01T00:00:00+00:00');
+        PRAGMA user_version=1;
+        """);db.commit();db.close()
         Store(path)
         db=sqlite3.connect(path)
-        self.assertIn("acceptance",{row[1] for row in db.execute("PRAGMA table_info(tasks)")})
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],1)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],2)
+        self.assertEqual(db.execute("SELECT name FROM projects WHERE id='legacy-project'").fetchone()[0],"Legacy")
+        self.assertEqual(db.execute("SELECT title FROM tasks WHERE id='legacy-task'").fetchone()[0],"Keep me")
+        migrated=db.execute("SELECT project_id,review_status,changed_files FROM checkpoints WHERE id='legacy-checkpoint'").fetchone()
+        self.assertEqual(tuple(migrated),("legacy-project","pending","[]"))
         db.close()
 
     def test_checkpoint_rejects_common_secrets_and_env_paths(self):

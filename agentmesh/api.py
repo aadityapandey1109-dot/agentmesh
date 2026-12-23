@@ -1,106 +1,283 @@
 from __future__ import annotations
 
+import asyncio
+import difflib
 import hashlib
 import hmac
 import os
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from .store import Store
+from .events import EventBus
 from .providers import provider_info
+from .store import Store
+from .worktrees import WorktreeError, Worktrees
 
-DATA = Path(os.environ.get("AGENTMESH_DATA", "./.agentmesh"))
+DATA = Path(os.environ.get("AGENTMESH_DATA", "./.agentmesh")).expanduser().resolve()
+WORKTREE_ROOT = Path(os.environ.get("AGENTMESH_WORKTREES", str(DATA / "worktrees"))).expanduser().resolve()
 TOKEN = os.environ.get("AGENTMESH_TOKEN", "")
 store = Store(DATA / "agentmesh.sqlite3")
-app = FastAPI(title="AgentMesh", version="0.1.0")
+bus = EventBus()
+store.event_sink = bus.publish
+app = FastAPI(title="AgentMesh", version="0.2.0")
+FRONTEND = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
+
 
 def authorized(authorization: str | None = Header(default=None)):
     if not TOKEN:
         raise HTTPException(503, "Set AGENTMESH_TOKEN before starting the coordinator")
     supplied = authorization.removeprefix("Bearer ") if authorization else ""
-    if not hmac.compare_digest(supplied, TOKEN): raise HTTPException(401, "invalid coordinator token")
+    if not hmac.compare_digest(supplied, TOKEN):
+        raise HTTPException(401, "invalid coordinator token")
 
-class ProjectIn(BaseModel): name: str = Field(min_length=1,max_length=120); root: str = Field(min_length=1)
-class WorkerIn(BaseModel): name: str = Field(min_length=1,max_length=120); provider: str; capabilities: list[str] = []
+
+class ProjectIn(BaseModel): name: str = Field(min_length=1, max_length=120); root: str = Field(min_length=1)
+class WorkerIn(BaseModel): name: str = Field(min_length=1, max_length=120); provider: str; capabilities: list[str] = []
 class TaskIn(BaseModel): key: str; title: str; description: str = ""; acceptance: str = ""; capabilities: list[str] = []; depends: list[str] = []
 class PlanIn(BaseModel): tasks: list[TaskIn] = Field(min_length=1)
-class ClaimIn(BaseModel): worker_id: str; lease_seconds: int = Field(default=60,ge=5,le=900)
-class TransitionIn(BaseModel): worker_id: str; lease_token: str; version: int; state: Literal["RUNNING","CHECKPOINTING","VALIDATING","WAITING","FAILED","CANCELLED"]
-class CheckpointIn(BaseModel): worker_id: str; lease_token: str; version: int; branch: str | None = None; commit_hash: str | None = None; artifact: str = Field(max_length=10_000_000); sha256: str
-class HeartbeatIn(BaseModel): worker_id: str; lease_token: str; version: int; lease_seconds: int = Field(default=60,ge=5,le=900)
-class ReviewIn(BaseModel): decision: Literal["approve","reject"]
+class ClaimIn(BaseModel): worker_id: str; lease_seconds: int = Field(default=60, ge=5, le=900)
+class AssignIn(ClaimIn): task_id: str
+class TransitionIn(BaseModel): worker_id: str; lease_token: str; version: int; state: Literal["RUNNING", "CHECKPOINTING", "VALIDATING", "WAITING", "FAILED", "CANCELLED"]
+class CheckpointIn(BaseModel): worker_id: str; lease_token: str; version: int; branch: str | None = None; commit_hash: str | None = None; artifact: str = Field(max_length=10_000_000); sha256: str; summary: str = ""; changed_files: list[str] = []
+class HeartbeatIn(BaseModel): worker_id: str; lease_token: str; version: int; lease_seconds: int = Field(default=60, ge=5, le=900)
+class ReviewIn(BaseModel): decision: Literal["approve", "reject"]
+class ManualCheckpointIn(BaseModel): branch: str; commit_hash: str; artifact: str = Field(max_length=10_000_000); sha256: str; summary: str = ""; changed_files: list[str] = []
+class TaskPatch(BaseModel): title: str | None = None; description: str | None = None; acceptance: str | None = None; capabilities: list[str] | None = None; depends: list[str] | None = None
+class RestoreIn(BaseModel): checkpoint_id: str
+
+
+@app.on_event("startup")
+async def bind_events(): bus.bind(asyncio.get_running_loop())
+
+
+@app.get("/")
+def dashboard():
+    if not FRONTEND.is_file(): raise HTTPException(404, "dashboard assets are missing")
+    return FileResponse(FRONTEND)
+
 
 @app.get("/health")
-def health(): return {"status":"ok"}
+def health(): return {"status": "ok"}
+
 
 @app.get("/api/providers", dependencies=[Depends(authorized)])
-def providers(): return {"providers":[p.__dict__ for p in provider_info()]}
+def providers(): return {"providers": [p.__dict__ for p in provider_info()]}
+
 
 @app.post("/api/projects", dependencies=[Depends(authorized)])
 def create_project(body: ProjectIn):
-    root=Path(body.root).expanduser().resolve()
-    if not root.exists() or not root.is_dir(): raise HTTPException(422,"project root must be an existing directory")
+    root = Path(body.root).expanduser().resolve()
+    if not root.exists() or not root.is_dir(): raise HTTPException(422, "project root must be an existing directory")
     return store.create_project(body.name, str(root))
+
+
+@app.get("/api/projects", dependencies=[Depends(authorized)])
+def projects(): return {"projects": store.list_projects()}
+
 
 @app.get("/api/projects/{project_id}", dependencies=[Depends(authorized)])
 def get_project(project_id: str):
-    project=store.get_project(project_id)
-    if not project: raise HTTPException(404,"project not found")
+    project = store.get_project(project_id)
+    if not project: raise HTTPException(404, "project not found")
     return project
+
 
 @app.post("/api/projects/{project_id}/workers", dependencies=[Depends(authorized)])
 def register(project_id: str, body: WorkerIn):
-    try: return store.register_worker(project_id,body.name,body.provider,body.capabilities)
-    except KeyError as e: raise HTTPException(404,str(e))
+    try: return store.register_worker(project_id, body.name, body.provider, body.capabilities)
+    except KeyError as e: raise HTTPException(404, str(e))
+
+
+@app.get("/api/projects/{project_id}/workers", dependencies=[Depends(authorized)])
+def workers(project_id: str): return {"workers": store.list_workers(project_id)}
+
+
+@app.delete("/api/projects/{project_id}/workers/{worker_id}", dependencies=[Depends(authorized)])
+def deactivate_worker(project_id: str, worker_id: str):
+    try: return store.deactivate_worker(project_id, worker_id)
+    except KeyError as e: raise HTTPException(404, str(e))
+
 
 @app.post("/api/projects/{project_id}/tasks", dependencies=[Depends(authorized)])
 def create_plan(project_id: str, body: PlanIn):
-    try: return {"tasks":store.create_tasks(project_id,[t.model_dump() for t in body.tasks])}
-    except KeyError as e: raise HTTPException(404,str(e))
-    except ValueError as e: raise HTTPException(422,str(e))
+    try: return {"tasks": store.create_tasks(project_id, [t.model_dump() for t in body.tasks])}
+    except KeyError as e: raise HTTPException(404, str(e))
+    except ValueError as e: raise HTTPException(422, str(e))
+
 
 @app.get("/api/projects/{project_id}/tasks", dependencies=[Depends(authorized)])
-def tasks(project_id: str): return {"tasks":store.list_tasks(project_id)}
+def tasks(project_id: str): return {"tasks": store.list_tasks(project_id)}
+
+
+@app.patch("/api/tasks/{task_id}", dependencies=[Depends(authorized)])
+def update_task(task_id: str, body: TaskPatch):
+    try: return store.update_task(task_id, body.model_dump(exclude_unset=True))
+    except KeyError as e: raise HTTPException(404, str(e))
+    except ValueError as e: raise HTTPException(409, str(e))
+
+
+@app.post("/api/tasks/{task_id}/cancel", dependencies=[Depends(authorized)])
+def cancel_task(task_id: str):
+    try: return store.cancel_task(task_id)
+    except KeyError as e: raise HTTPException(404, str(e))
+    except ValueError as e: raise HTTPException(409, str(e))
+
+
+@app.post("/api/tasks/{task_id}/retry", dependencies=[Depends(authorized)])
+def retry_task(task_id: str):
+    try: return store.retry_task(task_id)
+    except KeyError as e: raise HTTPException(404, str(e))
+    except ValueError as e: raise HTTPException(409, str(e))
+
 
 @app.post("/api/projects/{project_id}/claim", dependencies=[Depends(authorized)])
 def claim(project_id: str, body: ClaimIn):
-    try: return {"task":store.claim(project_id,body.worker_id,body.lease_seconds)}
-    except KeyError as e: raise HTTPException(404,str(e))
+    try: return {"task": store.claim(project_id, body.worker_id, body.lease_seconds)}
+    except KeyError as e: raise HTTPException(404, str(e))
+
+
+@app.post("/api/projects/{project_id}/assign", dependencies=[Depends(authorized)])
+def assign(project_id: str, body: AssignIn):
+    try: return {"task": store.claim(project_id, body.worker_id, body.lease_seconds, body.task_id)}
+    except KeyError as e: raise HTTPException(404, str(e))
+
 
 @app.post("/api/tasks/{task_id}/transition", dependencies=[Depends(authorized)])
 def transition(task_id: str, body: TransitionIn):
     try:
-        store.transition(task_id,body.worker_id,body.lease_token,body.version,body.state)
-        return {"ok":True}
-    except KeyError as e: raise HTTPException(404,str(e))
-    except PermissionError as e: raise HTTPException(409,str(e))
-    except ValueError as e: raise HTTPException(409,str(e))
+        store.transition(task_id, body.worker_id, body.lease_token, body.version, body.state)
+        return {"ok": True}
+    except KeyError as e: raise HTTPException(404, str(e))
+    except (PermissionError, ValueError) as e: raise HTTPException(409, str(e))
+
 
 @app.post("/api/tasks/{task_id}/checkpoints", dependencies=[Depends(authorized)])
 def checkpoint(task_id: str, body: CheckpointIn):
-    try: return store.save_checkpoint(task_id,body.worker_id,body.lease_token,body.version,body.branch,body.commit_hash,body.artifact,body.sha256)
-    except KeyError as e: raise HTTPException(404,str(e))
-    except PermissionError as e: raise HTTPException(409,str(e))
-    except ValueError as e: raise HTTPException(422,str(e))
+    try: return store.save_checkpoint(task_id, body.worker_id, body.lease_token, body.version, body.branch, body.commit_hash, body.artifact, body.sha256, summary=body.summary, changed_files=body.changed_files)
+    except KeyError as e: raise HTTPException(404, str(e))
+    except PermissionError as e: raise HTTPException(409, str(e))
+    except ValueError as e: raise HTTPException(422, str(e))
+
 
 @app.post("/api/tasks/{task_id}/heartbeat", dependencies=[Depends(authorized)])
 def heartbeat(task_id: str, body: HeartbeatIn):
-    try: return store.heartbeat(task_id,body.worker_id,body.lease_token,body.version,body.lease_seconds)
-    except KeyError as e: raise HTTPException(404,str(e))
-    except PermissionError as e: raise HTTPException(409,str(e))
-    except ValueError as e: raise HTTPException(409,str(e))
+    try: return store.heartbeat(task_id, body.worker_id, body.lease_token, body.version, body.lease_seconds)
+    except KeyError as e: raise HTTPException(404, str(e))
+    except (PermissionError, ValueError) as e: raise HTTPException(409, str(e))
+
 
 @app.get("/api/tasks/{task_id}/checkpoints/latest", dependencies=[Depends(authorized)])
 def latest_checkpoint(task_id: str):
-    try: return {"checkpoint":store.latest_checkpoint(task_id)}
-    except ValueError as e: raise HTTPException(500,str(e))
+    try: return {"checkpoint": store.latest_checkpoint(task_id)}
+    except ValueError as e: raise HTTPException(500, str(e))
+
 
 @app.post("/api/tasks/{task_id}/review", dependencies=[Depends(authorized)])
 def review(task_id: str, body: ReviewIn):
-    try: return store.review(task_id,body.decision)
-    except KeyError as e: raise HTTPException(404,str(e))
-    except ValueError as e: raise HTTPException(409,str(e))
+    try: return store.review(task_id, body.decision)
+    except KeyError as e: raise HTTPException(404, str(e))
+    except ValueError as e: raise HTTPException(409, str(e))
 
+
+@app.get("/api/projects/{project_id}/checkpoints", dependencies=[Depends(authorized)])
+def list_checkpoints(project_id: str): return {"checkpoints": store.list_checkpoints(project_id)}
+
+
+@app.post("/api/projects/{project_id}/checkpoints/manual", dependencies=[Depends(authorized)])
+def manual_checkpoint(project_id: str, task_id: str, body: ManualCheckpointIn):
+    task = store.get_task(task_id)
+    if not task or task["project_id"] != project_id: raise HTTPException(404, "task not found in project")
+    try: return store.create_manual_checkpoint(task_id, body.branch, body.commit_hash, body.artifact, body.sha256, body.summary, body.changed_files)
+    except (KeyError, ValueError) as e: raise HTTPException(422, str(e))
+
+
+@app.get("/api/checkpoints/compare/{first_id}/{second_id}", dependencies=[Depends(authorized)])
+def compare_checkpoints(first_id: str, second_id: str):
+    try: first, second = store.get_checkpoint(first_id), store.get_checkpoint(second_id)
+    except ValueError as e: raise HTTPException(500, str(e))
+    if not first or not second: raise HTTPException(404, "checkpoint not found")
+    if first["project_id"] != second["project_id"]: raise HTTPException(404, "checkpoint not found")
+    diff="".join(difflib.unified_diff(first["artifact"].splitlines(True),second["artifact"].splitlines(True),fromfile=first_id,tofile=second_id))
+    return {"first": {k: first[k] for k in ("id", "summary", "changed_files", "review_status")}, "second": {k: second[k] for k in ("id", "summary", "changed_files", "review_status")}, "artifact_diff": diff}
+
+
+@app.get("/api/checkpoints/{checkpoint_id}", dependencies=[Depends(authorized)])
+def get_checkpoint(checkpoint_id: str):
+    try: checkpoint = store.get_checkpoint(checkpoint_id)
+    except ValueError as e: raise HTTPException(500, str(e))
+    if not checkpoint: raise HTTPException(404, "checkpoint not found")
+    return checkpoint
+
+
+@app.get("/api/checkpoints/{checkpoint_id}/diff", dependencies=[Depends(authorized)])
+def checkpoint_diff(checkpoint_id: str):
+    try: checkpoint=store.get_checkpoint(checkpoint_id)
+    except ValueError as e: raise HTTPException(500, str(e))
+    if not checkpoint: raise HTTPException(404, "checkpoint not found")
+    artifact=checkpoint["artifact"]
+    return {"checkpoint_id":checkpoint_id,"changed_files":checkpoint["changed_files"],"diff":"".join(difflib.unified_diff([],artifact.splitlines(True),fromfile="base",tofile=checkpoint_id))}
+
+
+@app.post("/api/checkpoints/{checkpoint_id}/review", dependencies=[Depends(authorized)])
+def review_checkpoint(checkpoint_id: str, body: ReviewIn):
+    try: return store.review_checkpoint(checkpoint_id, body.decision)
+    except KeyError as e: raise HTTPException(404, str(e))
+    except ValueError as e: raise HTTPException(409, str(e))
+
+
+@app.post("/api/checkpoints/{checkpoint_id}/restore-preview", dependencies=[Depends(authorized)])
+def restore_preview(checkpoint_id: str):
+    checkpoint = store.get_checkpoint(checkpoint_id)
+    if not checkpoint: raise HTTPException(404, "checkpoint not found")
+    project = store.get_project(checkpoint["project_id"])
+    if not project or not checkpoint["commit_hash"]: raise HTTPException(409, "checkpoint has no Git commit")
+    try: return Worktrees(project["root"], WORKTREE_ROOT).preview_restore(checkpoint["commit_hash"])
+    except WorktreeError as e: raise HTTPException(409, str(e))
+
+
+@app.post("/api/projects/{project_id}/checkpoints/{checkpoint_id}/restore", dependencies=[Depends(authorized)])
+def restore_checkpoint(project_id: str, checkpoint_id: str):
+    checkpoint = store.get_checkpoint(checkpoint_id)
+    if not checkpoint or checkpoint["project_id"] != project_id: raise HTTPException(404, "checkpoint not found")
+    project = store.get_project(project_id)
+    if not project or not checkpoint["commit_hash"]: raise HTTPException(409, "checkpoint has no Git commit")
+    try:
+        restored = Worktrees(project["root"], WORKTREE_ROOT).restore(checkpoint["commit_hash"])
+        return store.record_restoration(project_id, checkpoint_id, restored["branch"], restored["worktree_path"])
+    except WorktreeError as e: raise HTTPException(409, str(e))
+
+
+@app.get("/api/projects/{project_id}/restorations", dependencies=[Depends(authorized)])
+def restorations(project_id: str): return {"restorations": store.list_restorations(project_id)}
+
+
+@app.get("/api/projects/{project_id}/events", dependencies=[Depends(authorized)])
+def events(project_id: str, since: str | None = None, limit: int = 200):
+    if not 1 <= limit <= 500: raise HTTPException(422, "limit must be between 1 and 500")
+    return {"events": store.events_since(project_id, since, limit)}
+
+
+@app.websocket("/ws/projects/{project_id}")
+async def project_stream(websocket: WebSocket, project_id: str):
+    if not TOKEN:
+        await websocket.close(code=1011, reason="coordinator token is not configured"); return
+    try:
+        message = await asyncio.wait_for(websocket.receive_json(), timeout=5)
+    except Exception:
+        await websocket.close(code=4401, reason="authentication required"); return
+    supplied = message.get("token", "") if isinstance(message, dict) and message.get("type") == "auth" else ""
+    if not isinstance(supplied, str) or not hmac.compare_digest(supplied, TOKEN):
+        await websocket.close(code=4401, reason="invalid token"); return
+    if not store.get_project(project_id):
+        await websocket.close(code=4404, reason="project not found"); return
+    await websocket.accept()
+    queue = await bus.subscribe(project_id)
+    try:
+        await websocket.send_json({"schema_version": 1, "event_type": "stream.ready", "project_id": project_id})
+        while True: await websocket.send_json(await queue.get())
+    except WebSocketDisconnect: pass
+    finally: await bus.unsubscribe(project_id, queue)

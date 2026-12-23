@@ -1,27 +1,42 @@
-# AgentMesh
+# AgentMesh V2.2
 
-AgentMesh is a local first coordinator for authorized coding workers. This early MVP foundation is not feature complete and makes no claim of live provider or multi-device verification.
+AgentMesh is a local first, single machine coordinator for authorized coding workers. It provides a dark local dashboard, durable SQLite task and checkpoint state, isolated Git worktrees, simulated and local CLI workers, project scoped live updates, and explicit human review.
 
-## Current implementation
+## Features
 
-- FastAPI control API protected by a bearer token.
-- SQLite project, worker, task, dependency, lease, event, and checkpoint storage.
-- Capability matching and dependency-gated assignments.
-- Versioned assignment leases, stale response rejection, lease heartbeats, and expiry reassignment (three attempt limit).
-- Isolated Git worktree creation and conservative checkpoint inspection.
-- Provider CLI discovery and bounded subprocess adapters for Codex, Claude Code, and Antigravity using documented interfaces.
-- Polling worker loop that runs one assigned task in an isolated worktree and stores a review checkpoint.
-- Loopback-only default startup.
+- Local bearer token API and dashboard at `http://127.0.0.1:8000`.
+- Project scoped task plans, dependency gating, worker capabilities, leases, cancellation, retry, and editing.
+- SQLite schema v2 with v1 migration, task history, checkpoint lineage, review records, and restoration records.
+- In-memory project isolated WebSocket updates plus a durable HTTP event log.
+- Deterministic `simulated` provider plus Codex, Claude Code, and Antigravity CLI adapters using the user's existing sign-in.
+- Worktree based checkpoint commits, secret heuristic, checkpoint preview/review, and restoration to a separate worktree.
+- No merge, push, deploy, LAN, or multi-device features.
 
-Not implemented yet: dashboard, WebSocket event streaming, deterministic worker process, device enrollment, secure LAN transport, automatic checkpoint restoration, and release packaging. Explicit authenticated API review is implemented, but there is no approval UI. Provider adapter code has fixture coverage only; live execution is unverified.
+Provider adapters have fixture coverage. Live provider execution and the browser UI have not been verified in this environment. Check [BASELINE_TEST_REPORT.md](BASELINE_TEST_REPORT.md) for actual local checks and limitations.
 
 ## Quick start
 
-Python 3.11+, Git, and a virtual environment are required. See [INSTALLATION.md](INSTALLATION.md). Set `AGENTMESH_TOKEN` before startup. The service binds to `127.0.0.1` by default.
+See [INSTALLATION.md](INSTALLATION.md). In brief:
 
-There is no project wizard yet. Create a project, register a worker, and add a task plan through the authenticated API. Then run `python -m agentmesh.worker --project PROJECT_ID --worker WORKER_ID --provider codex --repository /path/to/repo --worktrees /path/to/worktrees --once`. Choose `claude` or `antigravity` for those adapters. The worker uses existing provider sign-in and leaves its worktree for review.
+```sh
+python -m venv .venv
+. .venv/bin/activate
+pip install -e '.[test]'
+export AGENTMESH_TOKEN="choose-a-local-token"
+python -m agentmesh
+```
 
-## Status
+The service binds to `127.0.0.1` by default. Add a project in the dashboard, register a simulated worker, create a task, and start the worker from a separate terminal:
 
-See [SOURCE_AUDIT.md](SOURCE_AUDIT.md), [BASELINE_TEST_REPORT.md](BASELINE_TEST_REPORT.md), [TESTING.md](TESTING.md), and [PROVIDER_COMPATIBILITY.md](PROVIDER_COMPATIBILITY.md). The live Codex smoke attempt was blocked before a model turn by host permissions; no provider task has completed.
+```sh
+python -m agentmesh.worker --project PROJECT_ID --worker WORKER_ID --provider simulated --repository /path/to/repo --worktrees /path/outside/repo --once
+```
 
+Provider workers use the same command with `codex`, `claude`, or `antigravity`. They require a locally installed and signed in provider CLI. See [PROVIDER_COMPATIBILITY.md](PROVIDER_COMPATIBILITY.md).
+
+## Documentation
+
+- [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md) · [Testing](TESTING.md)
+- [Worker and event contracts](docs/contracts/README.md)
+- [Hackathon workflow](docs/HACKATHON_WORKFLOW.md) · [Roadmap](docs/ROADMAP.md)
+- [Troubleshooting](TROUBLESHOOTING.md)

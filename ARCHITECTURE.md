@@ -1,20 +1,11 @@
 # Architecture
 
-## Current scope
+AgentMesh V2.2 runs as one local coordinator process. FastAPI serves the bearer protected API and a static dashboard. SQLite stores projects, workers, task state, dependency edges, leases, checkpoints, event history, and restoration records. Project events fan out through bounded in-memory queues to authenticated WebSocket subscribers. The durable event log lets clients reconcile after reconnect.
 
-The coordinator is a Python package. FastAPI provides a bearer-token protected local API, and SQLite stores durable state. A project root must exist before project creation. Tasks have named dependencies and required capabilities; workers can claim only ready tasks they support.
+Task claims are transactional. Each claim increments a version and issues a random lease token and deadline. Worker mutation requires a matching lease; expiry permits reassignment and a bounded retry count. Dependencies must be completed before a downstream task can become ready. A worker can submit a checkpoint and request validation, while human review controls completion.
 
-Each claim increments the task version and creates a random lease token and deadline. State changes require all three values to match. A later claim checks expired assignments and either returns them to `READY` or marks them `FAILED` after three claims. Stale workers therefore cannot mutate a reassigned task. Workers cannot mark tasks completed; only the authenticated coordinator review endpoint can approve or reject a task in `VALIDATING`.
+Each worker task uses a Git worktree outside the authorized project root. Checkpoint commits use Git plumbing with a fixed AgentMesh identity and update only the worker branch reference. The persisted artifact contains a textual patch and untracked text files for review. The secret scan is heuristic. Restoration verifies a clean primary project checkout, then makes a new branch/worktree at the chosen checkpoint commit so the existing checkout is not reset.
 
-The Git worktree manager creates a unique branch and directory for each task version. It refuses cleanup of worktrees with changes. Inspection returns the diff, untracked text artifacts, file names, branch, base commit and an integrity digest. Binary artifacts, size policy, checkout import and restoration still need implementation.
+Provider adapters invoke locally installed CLIs. They do not install providers or manage account credentials. The simulated adapter writes a deterministic fixture file for demos and local integration. AgentMesh does not merge, push, or deploy.
 
-## Planned boundaries
-
-1. API and coordinator state: `agentmesh/api.py`, `agentmesh/store.py`.
-2. Worker/provider adapters: not yet implemented.
-3. Git isolation and checkpoint artifacts: `agentmesh/worktrees.py` (inspection only).
-4. Dashboard and realtime updates: not yet implemented. Review is available through the authenticated API only.
-5. Authenticated remote device protocol: not yet implemented.
-
-SQLite is suitable for a single coordinator process at this stage. A schema version 1 migration adds task acceptance criteria, but a general migration framework, WebSockets, TLS, enrollment, human approvals UI and production network use require more work and tests.
-
+See [protocol contracts](docs/contracts/README.md). The runtime is single-process: WebSocket fanout is in memory and SQLite is the durable source of state. Do not run multiple coordinator instances against this design.

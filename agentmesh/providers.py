@@ -120,6 +120,20 @@ class AntigravityProvider(Provider):
     def auth_command(self, executable):return [executable,"login","--status"]
     def command(self, executable, task):return [executable,"-p","--output-format","stream-json","--mode","accept-edits",task]
 
-PROVIDERS={p.name:p for p in (CodexProvider(),ClaudeCodeProvider(),AntigravityProvider())}
+class SimulatedProvider(Provider):
+    """Deterministic local fixture for demos and end-to-end development."""
+    name="simulated"; candidates=(); capabilities=("coding","simulation")
+    def info(self): return ProviderInfo(self.name,"builtin:simulated","1",True,list(self.capabilities))
+    def run(self, task, workspace, *, timeout=900, cancel=None):
+        work=Path(workspace).resolve()
+        start=time.monotonic()
+        if not work.is_dir(): raise ProviderError("workspace does not exist")
+        if cancel and cancel.is_set(): return RunResult(self.name,None,"","",time.monotonic()-start,False,None,"cancelled after lease loss")
+        target=work/"agentmesh-simulation.md"
+        if target.exists(): raise ProviderError("simulation fixture file already exists; preserving existing work")
+        target.write_text("# AgentMesh simulated worker\n\nThis deterministic file demonstrates a completed worker assignment.\n\nTask prompt digest: " + __import__("hashlib").sha256(task.encode()).hexdigest() + "\n",encoding="utf-8")
+        return RunResult(self.name,0,"simulated task completed","",time.monotonic()-start,False,{"mode":"deterministic"},None)
+
+PROVIDERS={p.name:p for p in (CodexProvider(),ClaudeCodeProvider(),AntigravityProvider(),SimulatedProvider())}
 
 def provider_info() -> list[ProviderInfo]:return [adapter.info() for adapter in PROVIDERS.values()]

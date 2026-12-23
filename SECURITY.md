@@ -1,8 +1,11 @@
 # Security
 
-The API requires a bearer token and refuses startup API use when `AGENTMESH_TOKEN` is empty. Startup binds to loopback unless explicitly overridden. Project creation accepts only an existing directory, but this early version does not enforce an administrator-managed allowlist of project roots. The same static bearer token authorizes task operations and human review; there are no separate roles or device credentials. Saved checkpoint artifacts are scanned for common credential patterns and sensitive file paths; this heuristic is not a complete secret detector. Provider stdout/stderr are not stored in checkpoint artifacts.
+AgentMesh is intended for a single machine and binds to `127.0.0.1` by default. Set `AGENTMESH_TOKEN` before use. API routes require that bearer token; WebSocket clients send it in their first authentication frame. The dashboard itself contains no project data until authenticated API calls succeed. Keep the token out of source control and logs.
 
-Do not expose this service on a LAN or public interface. There is no TLS, device enrollment, short lived worker credential, replay protection, command sandbox, provider adapter, or human approval workflow yet. The current token is static and should be treated as a local development secret. Do not put it in source control or logs.
+Project roots must be existing directories. Worker worktrees must be stored outside their repository. Provider prompts instruct workers to treat repository content as untrusted and avoid secrets, external side effects, and changes outside the task worktree. This is not a full operating system sandbox; use a disposable or otherwise trusted development environment for provider tasks.
 
-The worktree helper refuses cleanup of changed worktrees and checks resolved paths, but it does not constitute a complete worker sandbox. Provider generated content must be treated as untrusted. All merges and destructive operations require manual review until approval controls exist.
+Checkpoint persistence has size limits and a heuristic scan for common token patterns and sensitive file paths. It can miss credentials. Provider stdout and stderr are not included in checkpoint artifacts. A detected credential pattern withholds the checkpoint and leaves the worker worktree for operator inspection.
 
+Restoration checks the primary project checkout is clean and creates a separate worktree. AgentMesh does not delete or overwrite the project checkout. Review generated changes before integrating them manually.
+
+Do not expose the coordinator on a LAN or public interface. V2.2 does not include TLS, remote enrollment, multi-device authentication, roles, or a hardened command sandbox.

@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 
 from .providers import PROVIDERS, ProviderError
+from .security import contains_potential_secret
 from .worktrees import Worktrees
 
 class CoordinatorClient:
@@ -56,9 +57,14 @@ def run_one(client: CoordinatorClient, project: str, worker_id: str, provider_na
     finally: stop.set(); heartbeat.join(timeout=18)
     inspection=manager.inspect(wt["path"])
     client.request("POST",f"/api/tasks/{task['id']}/transition",{**lease,"state":"CHECKPOINTING"})
+    draft=json.dumps({"provider":provider_name,"returncode":result.returncode,"timed_out":result.timed_out,"error":result.error,"usage":result.usage,"branch":inspection["branch"],"commit":inspection["commit"],"files":inspection["files"],"patch":inspection["patch"],"untracked":inspection["untracked"]},sort_keys=True,separators=(",",":"))
+    if contains_potential_secret(draft):
+        client.request("POST",f"/api/tasks/{task['id']}/transition",{**lease,"state":"FAILED"})
+        raise ProviderError("checkpoint withheld by credential scan; inspect the preserved local worktree")
+    inspection=manager.commit_checkpoint(wt["path"],f"AgentMesh checkpoint: {task['title'][:120]}")
     artifact=json.dumps({"provider":provider_name,"returncode":result.returncode,"timed_out":result.timed_out,"error":result.error,"usage":result.usage,"branch":inspection["branch"],"commit":inspection["commit"],"files":inspection["files"],"patch":inspection["patch"],"untracked":inspection["untracked"]},sort_keys=True,separators=(",",":"))
     try:
-        saved=client.request("POST",f"/api/tasks/{task['id']}/checkpoints",{**lease,"branch":inspection["branch"],"commit_hash":inspection["commit"],"artifact":artifact,"sha256":hashlib.sha256(artifact.encode()).hexdigest()})
+        saved=client.request("POST",f"/api/tasks/{task['id']}/checkpoints",{**lease,"branch":inspection["branch"],"commit_hash":inspection["commit"],"artifact":artifact,"sha256":hashlib.sha256(artifact.encode()).hexdigest(),"summary":(result.stdout or result.error or "Worker finished")[:1000],"changed_files":inspection["files"]})
     except RuntimeError as exc:
         # Do not upload possible credentials; retain the worktree locally for operator inspection.
         if "may contain credentials" in str(exc):
