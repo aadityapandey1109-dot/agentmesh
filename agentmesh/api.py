@@ -4,6 +4,7 @@ import asyncio
 import difflib
 import hashlib
 import hmac
+import json
 import os
 from pathlib import Path
 from typing import Literal
@@ -218,8 +219,19 @@ def checkpoint_diff(checkpoint_id: str):
     try: checkpoint=store.get_checkpoint(checkpoint_id)
     except ValueError as e: raise HTTPException(500, str(e))
     if not checkpoint: raise HTTPException(404, "checkpoint not found")
-    artifact=checkpoint["artifact"]
-    return {"checkpoint_id":checkpoint_id,"changed_files":checkpoint["changed_files"],"diff":"".join(difflib.unified_diff([],artifact.splitlines(True),fromfile="base",tofile=checkpoint_id))}
+    artifact = checkpoint["artifact"]
+    try:
+        document = json.loads(artifact)
+    except ValueError:
+        document = None
+    if isinstance(document, dict) and "patch" in document:
+        diff = document["patch"]
+        for item in document.get("untracked", []):
+            diff += "".join(difflib.unified_diff([], item["content"].splitlines(True),
+                                                fromfile="/dev/null", tofile="b/" + item["path"]))
+    else:
+        diff = artifact
+    return {"checkpoint_id": checkpoint_id, "changed_files": checkpoint["changed_files"], "diff": diff}
 
 
 @app.post("/api/checkpoints/{checkpoint_id}/review", dependencies=[Depends(authorized)])
@@ -265,6 +277,7 @@ def events(project_id: str, since: str | None = None, limit: int = 200):
 async def project_stream(websocket: WebSocket, project_id: str):
     if not TOKEN:
         await websocket.close(code=1011, reason="coordinator token is not configured"); return
+    await websocket.accept()
     try:
         message = await asyncio.wait_for(websocket.receive_json(), timeout=5)
     except Exception:
@@ -274,10 +287,24 @@ async def project_stream(websocket: WebSocket, project_id: str):
         await websocket.close(code=4401, reason="invalid token"); return
     if not store.get_project(project_id):
         await websocket.close(code=4404, reason="project not found"); return
-    await websocket.accept()
     queue = await bus.subscribe(project_id)
     try:
         await websocket.send_json({"schema_version": 1, "event_type": "stream.ready", "project_id": project_id})
-        while True: await websocket.send_json(await queue.get())
+        receive = asyncio.create_task(websocket.receive())
+        delivery = asyncio.create_task(queue.get())
+        try:
+            while True:
+                done, _ = await asyncio.wait((receive, delivery), return_when=asyncio.FIRST_COMPLETED)
+                if receive in done:
+                    if receive.result()["type"] == "websocket.disconnect":
+                        break
+                    receive = asyncio.create_task(websocket.receive())
+                if delivery in done:
+                    await websocket.send_json(delivery.result())
+                    delivery = asyncio.create_task(queue.get())
+        finally:
+            receive.cancel()
+            delivery.cancel()
+            await asyncio.gather(receive, delivery, return_exceptions=True)
     except WebSocketDisconnect: pass
     finally: await bus.unsubscribe(project_id, queue)

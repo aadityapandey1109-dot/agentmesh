@@ -35,7 +35,7 @@ class Worktrees:
     def inspect(self, path: str | Path) -> dict:
         work=Path(path).resolve()
         if self.root not in work.parents: raise WorktreeError("worktree is outside the configured directory")
-        if git(work,"rev-parse","--show-toplevel") != str(work): raise WorktreeError("invalid worktree")
+        if Path(git(work,"rev-parse","--show-toplevel")).resolve() != work: raise WorktreeError("invalid worktree")
         status=git(work,"status","--porcelain=v1","--untracked-files=all")
         changed=[line[3:] for line in status.splitlines() if len(line)>=4]
         if any(Path(name).is_absolute() or ".." in Path(name).parts for name in changed): raise WorktreeError("unsafe changed path")

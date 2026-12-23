@@ -54,7 +54,14 @@ def run_one(client: CoordinatorClient, project: str, worker_id: str, provider_na
                 lease_lost.set(); return
     heartbeat=threading.Thread(target=renew,daemon=True); heartbeat.start()
     try: result=adapter.run(prompt,wt["path"],timeout=timeout,cancel=lease_lost)
+    except ProviderError as exc:
+        client.request("POST",f"/api/tasks/{task['id']}/transition",{**lease,"state":"FAILED"})
+        return {"task_id":task["id"],"worker_path":wt["path"],"status":"FAILED","provider_error":str(exc)}
     finally: stop.set(); heartbeat.join(timeout=18)
+    if result.returncode != 0 or result.error or result.timed_out or lease_lost.is_set():
+        client.request("POST",f"/api/tasks/{task['id']}/transition",{**lease,"state":"FAILED"})
+        return {"task_id":task["id"],"worker_path":wt["path"],"status":"FAILED",
+                "provider_returncode":result.returncode,"provider_error":result.error or "Worker execution failed"}
     inspection=manager.inspect(wt["path"])
     client.request("POST",f"/api/tasks/{task['id']}/transition",{**lease,"state":"CHECKPOINTING"})
     draft=json.dumps({"provider":provider_name,"returncode":result.returncode,"timed_out":result.timed_out,"error":result.error,"usage":result.usage,"branch":inspection["branch"],"commit":inspection["commit"],"files":inspection["files"],"patch":inspection["patch"],"untracked":inspection["untracked"]},sort_keys=True,separators=(",",":"))

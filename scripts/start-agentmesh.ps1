@@ -1,0 +1,25 @@
+param([int]$Port = 8000)
+$ErrorActionPreference = 'Stop'
+$ProjectRoot = Split-Path -Parent $PSScriptRoot
+$Python = Join-Path $ProjectRoot '.venv\Scripts\python.exe'
+if (-not (Test-Path -LiteralPath $Python)) {
+    throw 'Create the project virtual environment and install the package first. See INSTALLATION.md.'
+}
+if ($Port -lt 1 -or $Port -gt 65535) { throw 'Port must be between 1 and 65535.' }
+if (-not $env:AGENTMESH_TOKEN) {
+    $env:AGENTMESH_TOKEN = [Guid]::NewGuid().ToString('N')
+    Write-Host "Temporary dashboard token: $env:AGENTMESH_TOKEN"
+} else {
+    Write-Host 'Using the token from the current environment.'
+}
+$env:AGENTMESH_HOST = '127.0.0.1'
+$env:AGENTMESH_PORT = "$Port"
+Write-Host "Dashboard http://127.0.0.1:$Port"
+Write-Host 'Press Ctrl+C to stop the coordinator.'
+Push-Location $ProjectRoot
+try {
+    & $Python -m agentmesh
+    if ($LASTEXITCODE -ne 0) { throw "AgentMesh exited with code $LASTEXITCODE." }
+} finally {
+    Pop-Location
+}
