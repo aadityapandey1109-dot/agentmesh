@@ -1,72 +1,202 @@
-# AgentMesh V2.2
+# AgentMesh
 
-AgentMesh is a local first, single machine coordinator for authorized coding workers. It provides a dark local dashboard, durable SQLite task and checkpoint state, isolated Git worktrees, simulated and local CLI workers, project scoped live updates, and explicit human review.
+AgentMesh is a local-first, single-machine coordinator for authorized coding workers. It provides a browser dashboard and authenticated HTTP API for planning work, assigning local workers, reviewing isolated changes, applying approved changes to a project, testing and previewing that project, and delivering explicit Git commits or pushes.
 
-## Features
+The current API reports version **2.4**. SQLite schema **v5** includes task priorities. The default service address is `http://127.0.0.1:8000`.
 
-- Local bearer token API and dashboard at `http://127.0.0.1:8000`.
-- Project scoped task plans, dependency gating, worker capabilities, leases, cancellation, retry, and editing.
-- SQLite schema v5 with automatic backups before upgrades, task priorities, task history, checkpoint lineage, review records, and restoration records.
-- In-memory project isolated WebSocket updates plus a durable HTTP event log.
-- Deterministic `simulated` provider plus Codex, Claude Code, and Antigravity CLI adapters using the user's existing sign-in.
-- Worktree based checkpoint commits, secret heuristic, checkpoint preview/review, and restoration to a separate worktree.
-- Project delivery supports explicit confirmed local commits and Git pushes; it has no deployment, LAN, or multi-device features.
+## What it does
 
-See [REPAIR_VERIFICATION_REPORT.md](REPAIR_VERIFICATION_REPORT.md) for V2.3 verification and [LOCAL_VERIFICATION_REPORT.md](LOCAL_VERIFICATION_REPORT.md) for the earlier Codex trial.
+### Projects and task planning
 
-## Quick start
+- Register an existing local Git repository as a project.
+- Create task plans with a unique key, title, description, acceptance criteria, required capabilities, and dependencies on other tasks in the same plan.
+- Set each task priority to `critical`, `high`, `normal`, or `low`. Tasks with higher priority are considered first while preserving creation order among equal priorities.
+- Edit tasks before execution, cancel active work, retry failed or blocked tasks, and inspect task status, activity, results, and worker logs.
+- Dependencies prevent a task from becoming ready until its prerequisites complete. Invalid dependencies and duplicate task keys are rejected.
 
-See [INSTALLATION.md](INSTALLATION.md). In brief:
+### Workers and scheduling
+
+- Use the deterministic `simulated` provider for a local demo, `manual` workers for an external operator using the API, or local `codex`, `claude`, and `antigravity` CLI adapters.
+- Workers declare capabilities. Assignment checks that a worker has every capability required by the task.
+- Assign a task manually or use **Auto assign**. Automatic assignment chooses the highest-priority ready task and an online, idle worker whose capabilities match. It does not select an external provider or start an unassigned task.
+- The coordinator scheduler starts assigned local workers. Leases, heartbeats, retries, worker online/offline state, concurrency checks, cancellation, and recovery are persisted or reconciled through SQLite.
+- A task whose lease expires can be reassigned while its assigned worker remains available and retry limits permit. Otherwise it becomes failed and requires an explicit retry.
+
+### Isolated work and human review
+
+- Coding workers work in separate Git worktrees, with task branches based on the registered project's current commit. The project checkout stays separate while a task is running.
+- A worker checkpoint records its commit, branch, summary, changed files, and review state. Task details expose the result, diff, and worktree path.
+- Checkpoint content is checked for common credential patterns and sensitive file paths before persistence. This is heuristic filtering, not a guarantee that content contains no secrets.
+- Review and application are separate steps. Approving a checkpoint allows **Apply to Project**; the integration checks the target branch and working tree and records its outcome. Conflicts stop application and preserve independent target edits. Applied changes remain uncommitted for inspection.
+- Restoration creates a separate worktree from a checkpoint instead of replacing the project checkout.
+
+### Preview, verification, and delivery
+
+- Start, stop, restart, and inspect local project previews. Static projects and detected Vite projects are supported. Previews bind to loopback and report their local URL and logs.
+- **Test Project** runs available project checks, such as JavaScript build/test scripts or Python syntax and configured pytest checks. HTTP and browser checks are reported separately; browser automation depends on an installed Playwright browser.
+- Git Delivery shows the current branch, working tree, selected file changes, and commit history. A local commit requires selected files, a message, and confirmation.
+- Push requires a separate explicit confirmation. The operation checks the configured remote and current branch and refuses to push when the remote is ahead. AgentMesh does not force-push or automatically push worker results.
+
+### Persistence and live updates
+
+- SQLite stores projects, tasks, workers, leases, events, checkpoints, integration/review state, verification results, and restoration records.
+- Database upgrades create a backup beside the database before migration. Schema v5 adds task priority and an index for priority-based selection.
+- Project-scoped WebSocket updates complement the durable HTTP event log. API writes require the coordinator bearer token.
+
+## Requirements
+
+- Python 3.11 or newer
+- Git
+- A local browser for the dashboard
+- Optional: the provider CLI you plan to use, installed and authenticated in the same local user environment
+- Optional: Node and a project's installed JavaScript dependencies for Vite previews or JavaScript checks
+- Optional: Playwright and a supported browser for browser automation
+
+AgentMesh does not provide an OS-level sandbox for provider processes. Provider CLIs run with the local user's permissions. Use a trusted or disposable repository and review changes before applying or delivering them.
+
+## Install and run
+
+### macOS and Linux
+
+```sh
+git clone https://github.com/aadityapandey1109-dot/agentmesh.git
+cd agentmesh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[test]'
+export AGENTMESH_TOKEN="replace-with-a-long-random-secret"
+python -m agentmesh
+```
 
 ### Windows PowerShell
 
-Install Python 3.11 or newer and Git, then run these commands from the repository root.
+Install Python 3.11+ and Git, then run from the repository directory:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e '.[test]'
-.\scripts\start-agentmesh.ps1
+.scripts\start-agentmesh.ps1
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000) and enter the temporary token displayed in the terminal. The launcher uses an existing `AGENTMESH_TOKEN` environment variable if one is set. Press Ctrl+C to stop the coordinator.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000) and enter the token shown by the launcher. `AGENTMESH_TOKEN` can be set in the environment; otherwise the launcher creates a temporary token for that run. Stop the coordinator with Ctrl+C.
 
-For a simulated task, create a project pointing to a disposable Git repository with an initial commit. Register a **Simulated Worker**, create a task and click **Assign** or **Auto assign**. Automatic assignment picks a ready task by priority and an idle worker with matching capabilities. The application scheduler starts the assigned worker automatically. Inspect the task logs and checkpoint, then approve the task to complete it. Keep the coordinator running.
+The service refuses to start without a coordinator token. Keep the token private and do not expose the service on a LAN or public interface.
 
-The workspace lists tasks by default. Open **Details** on a task to see its result, changed files, worktree location and activity. Worker, checkpoint and restoration controls are under **Project tools**. Worktrees are stored under `.agentmesh/worktrees` by default. Changes remain in the task worktree until you choose how to integrate them into the project.
+### Optional data locations
 
-Codex receives the task prompt through standard input. A coding task that returns without changing files is marked failed so it can be reviewed and retried. Restart the coordinator and refresh the browser after updating AgentMesh.
-
-The simulated worker accepts `simulation: report` (the default), `simulation: echo` with a separate `message: hello` line, or `simulation: fail` in the task description. It writes a deterministic report in an isolated worktree. A manual worker requires an external operator to claim and handle its assignments through the API. AI workers require their respective locally installed CLI.
-
-Stop the coordinator with Ctrl+C. Restart it after updating the application so the scheduler and dashboard changes take effect. Database upgrades create a backup alongside the existing SQLite file.
-
-Run the local functional checks with the command below. Windows Git installations with short path limits may require a short, disposable pytest base directory. See [LOCAL_VERIFICATION_REPORT.md](LOCAL_VERIFICATION_REPORT.md) for the checks performed.
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_scheduler.py tests/test_recovery.py tests/test_local_flow.py tests/test_store.py tests/test_worker_failure.py
-```
-
-### Other platforms
+By default, coordinator data is stored in `./.agentmesh`, with worker worktrees under `./.agentmesh/worktrees`. Set these before starting the service to use other locations:
 
 ```sh
-python -m venv .venv
-. .venv/bin/activate
-pip install -e '.[test]'
-export AGENTMESH_TOKEN="choose-a-local-token"
-python -m agentmesh
+export AGENTMESH_DATA="$PWD/.agentmesh"
+export AGENTMESH_WORKTREES="$PWD/.agentmesh/worktrees"
 ```
 
-The service binds to `127.0.0.1` by default. Add a project in the dashboard, register a simulated worker, create a task, and start the worker from a separate terminal:
+For isolation, choose a worktree directory outside the registered project repository. SQLite migration backups are kept next to the database.
+
+## First task
+
+1. Open the dashboard, enter the coordinator token, and create a project pointing to an existing Git repository with an initial commit.
+2. Register a **Simulated Worker** with the capability required by the task (the default task capability can be `coding`).
+3. Create a task and set its priority, description, acceptance criteria, and capabilities.
+4. Click **Assign** to choose an idle worker, or **Auto assign** to select a ready task and compatible idle worker by priority.
+5. Inspect the task details and checkpoint. Approve or reject the changes. After approval, use **Apply to Project** to apply them to the registered checkout.
+6. Review and test the applied diff. Use **Git Delivery** if you want to create a commit or push the current branch; each action asks for confirmation.
+
+The simulated worker supports these task-description directives:
+
+```text
+simulation: report
+```
+
+This is the default and writes a deterministic report. `simulation: echo` writes the text supplied by a separate `message: ...` line. `simulation: fail` produces a controlled failure for testing recovery and retry.
+
+## Running workers from the command line
+
+The coordinator scheduler starts assigned local workers automatically. You can also run a worker process explicitly. Use the project and worker IDs returned by the API/dashboard:
 
 ```sh
-python -m agentmesh.worker --project PROJECT_ID --worker WORKER_ID --provider simulated --repository /path/to/repo --worktrees /path/outside/repo --once
+AGENTMESH_TOKEN="$AGENTMESH_TOKEN" python -m agentmesh.worker \
+  --project PROJECT_ID --worker WORKER_ID --provider simulated --once \
+  --repository /absolute/path/to/project \
+  --worktrees /absolute/path/outside/project/worktrees
 ```
 
-Provider workers use the same command with `codex`, `claude`, or `antigravity`. They require a locally installed and signed in provider CLI. See [PROVIDER_COMPATIBILITY.md](PROVIDER_COMPATIBILITY.md).
+Replace `simulated` with `codex`, `claude`, or `antigravity` to use the corresponding installed and authenticated provider CLI. Provider behavior depends on that CLI's version, sign-in state, and local permissions. A coding provider that exits successfully without changing files is treated as a failed task.
 
-## Documentation
+## API overview
+
+All mutating API routes require:
+
+```http
+Authorization: Bearer <AGENTMESH_TOKEN>
+Content-Type: application/json
+```
+
+`GET /health` is the service check. Common authenticated routes include:
+
+| Purpose | Route |
+| --- | --- |
+| List/create projects | `GET /api/projects`, `POST /api/projects` |
+| List/create workers | `GET /api/projects/{project_id}/workers`, `POST /api/projects/{project_id}/workers` |
+| Create tasks | `POST /api/projects/{project_id}/tasks` |
+| Edit/read task details | `PATCH /api/tasks/{task_id}`, `GET /api/tasks/{task_id}/result` |
+| Manually assign / automatically assign | `POST /api/projects/{project_id}/assign`, `POST /api/projects/{project_id}/auto-assign` |
+| Claim a task as a worker | `POST /api/projects/{project_id}/claim` |
+| Review checkpoint integration | `POST /api/checkpoints/{checkpoint_id}/integration/review` |
+| Apply approved integration | `POST /api/checkpoints/{checkpoint_id}/integration/apply` |
+| Preview and verification | `/api/projects/{project_id}/preview`, `/api/projects/{project_id}/verify` |
+| Git delivery | `/api/projects/{project_id}/delivery`, `/api/projects/{project_id}/delivery/commit`, `/api/projects/{project_id}/delivery/push` |
+
+An example task payload with priority and a capability requirement:
+
+```json
+{
+  "tasks": [
+    {
+      "key": "update-readme",
+      "title": "Document the project",
+      "description": "Update the README with current usage.",
+      "acceptance": "Setup and test commands are documented.",
+      "capabilities": ["coding"],
+      "depends": [],
+      "priority": "high"
+    }
+  ]
+}
+```
+
+The `POST /api/projects/{project_id}/auto-assign` request may include `{"task_id":"..."}` to target a specific ready task. With an empty body, it selects among eligible tasks by priority. If there is no eligible task and compatible idle worker, the response contains `"task": null`.
+
+## Security and operating boundaries
+
+- AgentMesh is designed for one machine and binds to `127.0.0.1` by default. It does not provide LAN enrollment, TLS, multi-device operation, user roles, or a hardened process sandbox.
+- API routes use bearer-token authentication; WebSocket clients authenticate in their first frame. Never put the token in source control.
+- Provider workers receive instructions to work in their task worktree, avoid secrets, and avoid external side effects. These instructions do not constrain an untrusted CLI at the operating-system level.
+- Secret checks use patterns and sensitive-path heuristics and can miss credentials. Review checkpoints and diffs before applying them.
+- Applying a checkpoint does not commit it. Commit and push are separate, confirmed actions. Push is ordinary Git push and is never automatic or forced.
+- Use trusted repositories and review task-generated changes before integrating them.
+
+## Testing and validation
+
+Install the test dependencies with `python -m pip install -e '.[test]'`, then run:
+
+```sh
+python -m pytest -q
+PYTHONPATH=. python tests/smoke_store.py
+```
+
+Optional checks may be skipped when their prerequisites are absent. The Vite check requires `AGENTMESH_VITE_CLI` and npm; Windows-only checks require Windows PowerShell; live Codex testing is opt-in with `AGENTMESH_LIVE_CODEX=1`; the calculator/browser checks require a provided calculator fixture and Playwright/browser installation.
+
+In the local macOS verification for this branch, five separate full-suite runs each reported **23 passed, 6 skipped**. The standalone smoke suite reported **15 passed**. Python compilation and dashboard inline JavaScript syntax checks passed. The skipped cases covered Windows-only behavior, optional Vite/calculator fixtures, and opt-in live provider execution. See the [test logs](reports/testing/) and [release readiness report](reports/release/RELEASE_READINESS.md) for the recorded scope and limitations.
+
+## Project documentation and reports
 
 - [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md) · [Testing](TESTING.md)
-- [Worker and event contracts](docs/contracts/README.md)
-- [Hackathon workflow](docs/HACKATHON_WORKFLOW.md) · [Roadmap](docs/ROADMAP.md)
-- [Troubleshooting](TROUBLESHOOTING.md)
+- [Installation and API walkthrough](INSTALLATION.md) · [Provider compatibility](PROVIDER_COMPATIBILITY.md)
+- [Worker and event contracts](docs/contracts/README.md) · [Project integration guide](PROJECT_INTEGRATION_GUIDE.md)
+- [Preview guide](LOCAL_PREVIEW_GUIDE.md) · [Git delivery guide](GITHUB_DELIVERY_GUIDE.md)
+- [Troubleshooting](TROUBLESHOOTING.md) · [Roadmap](docs/ROADMAP.md)
+- [Upstream audit](reports/audit/UPSTREAM_AUDIT.md) · [Security review](reports/audit/SECURITY_REVIEW.md) · [Edge-case matrix](reports/audit/EDGE_CASE_MATRIX.md)
+- [Final build report](reports/FINAL_REPORT.md)
+
+Upstream projects were audited for design and license compatibility; no upstream source was copied into AgentMesh. Multica's additional custom license terms were a reason not to reuse its code. Go, npm, and pnpm were unavailable in the audit environment, so upstream Go/Node builds were not run. Windows runtime validation, dependency vulnerability scanning, and penetration testing remain outside the local verification scope.
