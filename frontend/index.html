@@ -26,7 +26,7 @@ main{max-width:1160px;padding:32px 24px}
 <header><div class="brand">AGENT<span>MESH</span></div><div class="status"><span id="schedulerStatus">Scheduler unknown</span> · <span id="connection">Disconnected</span></div></header>
 <main><h1>Project workspace</h1><div class="sub">Manage tasks and review results.</div>
 <div class="toolbar"><label>Coordinator token <input id="token" type="password" autocomplete="off" placeholder="Paste local token"></label><button id="connect">Connect</button><label>Project <select id="project"><option value="">Choose a project</option></select></label><button id="newProject" class="secondary">＋ Project</button><button id="newTask">＋ Task plan</button><button id="autoAssign" class="secondary">Auto assign</button></div><div id="notice"></div>
-<section class="task-panel"><div class="panel-heading"><h2>Tasks <span id="taskCount" class="pill">0</span></h2></div><div id="tasks">Choose a project to view tasks.</div></section>
+<section class="task-panel"><div class="panel-heading"><h2>Tasks <span id="taskCount" class="pill">0</span></h2><div class="actions"><button id="requestPlan" class="secondary">Plan a request</button><button id="inspectProject" class="secondary">Inspect project</button><button id="resourceStatus" class="secondary">Resources</button></div></div><div id="tasks">Choose a project to view tasks.</div></section>
 <section id="projectActions" class="task-panel" hidden style="margin-top:16px"><h2>Project delivery</h2>
 <div id="previewState" class="small">Preview stopped</div><div class="actions" style="margin-top:10px">
 <button id="openProject">Open Project</button><button id="startPreview">Run Project</button>
@@ -35,7 +35,7 @@ main{max-width:1160px;padding:32px 24px}
 <button id="verifyProject">Test Project</button><button id="gitDelivery">Git Delivery</button></div>
 <div id="verificationResult"></div></section>
 <details id="projectTools"><summary>Project tools</summary>
-<section class="grid"><article class="card"><h2>Workers</h2><div id="workers">No project selected.</div><button id="addWorker" class="secondary">Register worker</button></article><article class="card"><h2>Checkpoints</h2><div id="checkpoints">No checkpoints yet.</div></article><article class="card"><h2>Restorations</h2><div id="restorations">No restorations.</div></article></section>
+<section class="grid"><article class="card"><h2>Workers</h2><div id="workers">No project selected.</div><button id="addWorker" class="secondary">Register worker</button> <button id="providerHealth" class="secondary">Provider health</button></article><article class="card"><h2>Checkpoints</h2><div id="checkpoints">No checkpoints yet.</div></article><article class="card"><h2>Restorations</h2><div id="restorations">No restorations.</div></article></section>
 </details></main>
 <div id="modal" class="modal"><div class="dialog"><div style="display:flex;justify-content:space-between"><h2 id="modalTitle">Create</h2><button class="secondary" id="closeModal">Close</button></div><div id="modalBody"></div><div class="actions"><button id="saveModal">Save</button></div></div></div>
 <script>
@@ -123,10 +123,12 @@ async function taskDetails(id){
       <ul>${files}</ul></section>`:''}
       ${integrationError?`<p>${escapeHtml(integrationError)}</p>`:''}
       <section><h3>Worktree location</h3><p><code>${escapeHtml(d.worktree_path||'No worktree recorded.')}</code></p></section>
+      <div class="actions"><button id="executionContext">Context and handoff</button></div>
       ${actions}
       ${d.events.some(e=>e.event_type==='task.failed')?`<p>${escapeHtml(d.events.filter(e=>e.event_type==='task.failed').at(-1).payload.reason||'Task failed.')}</p>`:''}
       </div>`;
     modal(d.task.title,body,async()=>{});$('#saveModal').hidden=true;
+    $('#executionContext').onclick=()=>showExecutionContext(d.task,workers.workers);
     if(integration)$('#detailDiff').onclick=async()=>{
       try{const diff=await api(`/api/checkpoints/${r.checkpoint_id}/integration/diff`);
         modal('Checkpoint diff','<button id="backDetails">Back to task</button><pre>'+escapeHtml(diff.diff||'No file changes.')+'</pre>',async()=>{});$('#saveModal').hidden=true;$('#backDetails').onclick=()=>taskDetails(id);
@@ -162,7 +164,7 @@ async function act(path,method,body){try{await api(path,{method,body:method==='D
 function createProject(){modal('New project','<label>Name<input id="pname" maxlength="120"></label><label>Existing repository folder<input id="proot" placeholder="/absolute/path/to/repository"></label>',async()=>{const p=await api('/api/projects',{method:'POST',body:JSON.stringify({name:$('#pname').value,root:$('#proot').value})});state.project=p.id})}
 function prioritySelect(id,value='normal'){return `<label>Priority<select id="${id}">${['critical','high','normal','low'].map(p=>`<option value="${p}" ${p===value?'selected':''}>${p[0].toUpperCase()+p.slice(1)}</option>`).join('')}</select></label>`}
 function createTask(){modal('Create task plan','<label>Task title<input id="ttitle"></label><label>Description<textarea id="tdesc"></textarea></label><label>Acceptance criteria<textarea id="taccept"></textarea></label>'+prioritySelect('tpriority'),async()=>{await api(`/api/projects/${state.project}/tasks`,{method:'POST',body:JSON.stringify({tasks:[{key:'task-1',title:$('#ttitle').value,description:$('#tdesc').value,acceptance:$('#taccept').value,priority:$('#tpriority').value}]})})})}
-function addWorker(){modal('Register worker','<label>Name<input id="wname" value="Local simulated worker"></label><label>Provider<select id="wprovider"><option value="simulated">Simulated Worker</option><option value="manual">Manual Worker</option><option value="codex">codex</option><option value="claude">claude</option><option value="antigravity">antigravity</option></select></label><label>Capabilities<input id="wcaps" value="coding"></label>',async()=>{await api(`/api/projects/${state.project}/workers`,{method:'POST',body:JSON.stringify({name:$('#wname').value,provider:$('#wprovider').value,capabilities:$('#wcaps').value.split(',').map(x=>x.trim()).filter(Boolean)})})})}
+function addWorker(){modal('Register worker','<label>Name<input id="wname" value="Local simulated worker"></label><label>Provider<select id="wprovider"><option value="simulated">Simulated Worker</option><option value="manual">Manual Worker</option><option value="codex">Codex</option><option value="gemini">Gemini CLI</option><option value="ollama">Ollama</option><option value="generic">Configured CLI</option><option value="claude">Claude Code</option><option value="antigravity">Antigravity</option></select></label><label>Capabilities<input id="wcaps" value="coding"></label>',async()=>{await api(`/api/projects/${state.project}/workers`,{method:'POST',body:JSON.stringify({name:$('#wname').value,provider:$('#wprovider').value,capabilities:$('#wcaps').value.split(',').map(x=>x.trim()).filter(Boolean)})})})}
 function assignTask(taskId){modal('Assign task','<label>Worker<select id="workerChoice"></select></label>',async()=>{await api(`/api/projects/${state.project}/assign`,{method:'POST',body:JSON.stringify({task_id:taskId,worker_id:$('#workerChoice').value})})});api(`/api/projects/${state.project}/workers`).then(d=>$('#workerChoice').innerHTML=d.workers.filter(w=>w.status==='idle').map(w=>`<option value="${w.id}">${escapeHtml(w.name)}</option>`).join('')).catch(e=>note(e.message,true))}
 function editTask(t){modal('Edit task',`<label>Title<input id="etitle" value="${escapeHtml(t.title)}"></label><label>Description<textarea id="edesc">${escapeHtml(t.description)}</textarea></label><label>Acceptance criteria<textarea id="eaccept">${escapeHtml(t.acceptance)}</textarea></label>`+prioritySelect('epriority',t.priority||'normal'),async()=>{await api(`/api/tasks/${t.id}`,{method:'PATCH',body:JSON.stringify({title:$('#etitle').value,description:$('#edesc').value,acceptance:$('#eaccept').value,priority:$('#epriority').value})})})}
 async function restore(id){try{const p=await api(`/api/checkpoints/${id}/restore-preview`,{method:'POST'});if(!confirm(`Create a separate restoration worktree from ${p.commit_hash.slice(0,12)}?\n\n${p.summary}`))return;await api(`/api/projects/${state.project}/checkpoints/${id}/restore`,{method:'POST'});note('Restoration worktree created; your project folder was left in place.');await refresh()}catch(e){note(e.message,true)}}
@@ -196,10 +198,12 @@ $('#verifyProject').onclick=async()=>{const b=$('#verifyProject');b.disabled=tru
 $('#gitDelivery').onclick=()=>deliveryDialog(false);
 async function deliveryDialog(refreshRemote){
   try{
-    const d=await api(`/api/projects/${state.project}/delivery?refresh=${refreshRemote}`);
+    const prefix=`/api/projects/${state.project}/delivery`;
+    const [d,h]=await Promise.all([api(prefix+'?refresh='+refreshRemote),api(prefix+'/history')]);
     modal('Git delivery',`<div class="result-grid">
       <p>Branch · ${escapeHtml(d.branch)}</p><p>Remote · ${escapeHtml(d.remote_url||d.remote)}</p>
       <p>${d.remote_checked?(d.remote_branch_missing?'Remote branch does not exist':`Ahead ${d.ahead} · Behind ${d.behind}`):'Remote state not checked'}</p>
+      <h3>Delivery history</h3><ul>${h.history.map(entry=>`<li>${escapeHtml(entry.action)} · ${escapeHtml(entry.details.branch)} · ${escapeHtml(entry.created_at)}</li>`).join('')||'<li>No recorded delivery actions</li>'}</ul>
       <button id="checkRemote">Check Remote</button>
       <h3>Working tree</h3><pre>${escapeHtml(d.working_tree||'Clean')}</pre>
       <h3>Staged diff</h3><pre>${escapeHtml(d.staged_patch||'No staged changes')}</pre>
@@ -222,12 +226,76 @@ async function deliveryDialog(refreshRemote){
     };
   }catch(e){note(e.message,true)}
 }
+function showInfo(title,html){
+  modal(title,html,async()=>{});
+  $('#saveModal').hidden=true;
+}
+async function showExecutionContext(task,workers){
+  try{
+    const path=`/api/tasks/${task.id}`;
+    const {context,continuation}=await api(path+'/context');
+    const options=workers.filter(w=>w.id!==task.worker_id&&w.status==='idle'&&w.provider!=='manual'&&task.capabilities.every(c=>w.capabilities.includes(c)));
+    const canResume=task.status==='FAILED'&&continuation?.snapshot&&continuation.attempt_version===task.version&&options.length;
+    showInfo('Context and handoff',`<h3>Last execution context</h3>
+      <pre>${escapeHtml(context?JSON.stringify(context,null,2):'No context captured yet.')}</pre>
+      <h3>Continuation</h3><pre>${escapeHtml(continuation?JSON.stringify(continuation,null,2):'No continuation recorded.')}</pre>
+      ${canResume?`<label>Resume with<select id="handoffWorker">${options.map(w=>`<option value="${escapeHtml(w.id)}">${escapeHtml(w.name)} · ${escapeHtml(w.provider)}</option>`).join('')}</select></label><button id="resumeTask">Resume from snapshot</button>`:''}`);
+    if(canResume)$('#resumeTask').onclick=async()=>{
+      const worker=options.find(w=>w.id===$('#handoffWorker').value);
+      if(!worker||!confirm('Resume with '+worker.name+' ('+worker.provider+')?'))return;
+      try{
+        await api(path+'/handoff',{method:'POST',body:JSON.stringify({worker_id:worker.id,source_version:continuation.attempt_version,confirmed:true})});
+        $('#modal').classList.remove('open');note('Worker assigned to resume from the snapshot.');await refresh();
+      }catch(e){note(e.message,true)}
+    };
+  }catch(e){note(e.message,true)}
+}
+$('#requestPlan').onclick=()=>{
+  if(!state.project)return note('Choose a project first.',true);
+  const path=`/api/projects/${state.project}/request-plan`;
+  modal('Plan a full stack request','<label>Development request<textarea id="requestGoal" maxlength="4000"></textarea></label>',async()=>{});
+  $('#saveModal').hidden=true;
+  $('#modalBody').insertAdjacentHTML('beforeend','<button id="previewPlan">Preview tasks</button>');
+  $('#previewPlan').onclick=async()=>{
+    try{
+      const goal=$('#requestGoal').value;
+      const payload=await api(path,{method:'POST',body:JSON.stringify({goal})});
+      modal('Review task plan','<ol>'+payload.tasks.map(t=>`<li><b>${escapeHtml(t.title)}</b><p>${escapeHtml(t.acceptance)}</p>${t.depends?.length?'<p>Apply and commit the prerequisite changes before assigning verification.</p>':''}</li>`).join('')+'</ol>',
+        async()=>api(path,{method:'POST',body:JSON.stringify({goal,preview_only:false})}));
+    }catch(e){note(e.message,true)}
+  };
+};
+$('#inspectProject').onclick=async()=>{
+  if(!state.project)return note('Choose a project first.',true);
+  try{
+    const data=await api(`/api/projects/${state.project}/inspection`);
+    showInfo('Project inspection',`<p>${escapeHtml(data.branch||'Detached HEAD')} · ${data.dirty?'Working tree has changes':'Working tree clean'}</p>
+      <p>${data.tracked_files} tracked files inspected</p><pre>${escapeHtml(JSON.stringify({languages:data.languages,manifests:data.manifests,instructions:data.instructions},null,2))}</pre>`);
+  }catch(e){note(e.message,true)}
+};
+$('#providerHealth').onclick=async()=>{
+  showInfo('Provider health','<p>Checking local providers…</p>');
+  try{
+    const result=await api('/api/providers');
+    showInfo('Provider health',result.providers.map(p=>`<p><b>${escapeHtml(p.provider)}</b> · ${escapeHtml(p.detail||(p.executable?(p.authenticated===false?'Sign-in required':p.authenticated===null&&p.provider!=='ollama'?'Installed · authentication unknown':'Available'):'Unavailable'))} ${escapeHtml(p.model||'')}</p>`).join(''));
+  }catch(e){showInfo('Provider health','<p>'+escapeHtml(e.message)+'</p>')}
+};
+$('#resourceStatus').onclick=async()=>{
+  try{
+    const data=await api('/api/resources');
+    const gib=n=>n==null?'Unavailable':(n/1073741824).toFixed(1)+' GiB';
+    showInfo('Coordinator resources',`<p>Scheduled executions ${data.executions} / ${data.concurrency}</p>
+      <p>Logical CPUs ${data.cpu_logical??'Unavailable'} · Load ${data.load_average_1m?.toFixed(2)??'Unavailable'}</p>
+      <p>Free worktree disk ${gib(data.disk_free)} · Available RAM ${gib(data.memory_available)}</p>
+      <ul>${data.warnings.map(w=>'<li>'+escapeHtml(w)+'</li>').join('')}</ul>`);
+  }catch(e){note(e.message,true)}
+};
 $('#connect').onclick=async()=>{state.token=$('#token').value.trim();sessionStorage.setItem('agentmesh-token',state.token);try{await requireCurrentBackend();await loadProjects();$('#connection').textContent='Connected';note('Coordinator connected.')}catch(e){note(e.message,true)}};$('#project').onchange=()=>{state.project=$('#project').value;refresh().catch(e=>note(e.message,true))};$('#newProject').onclick=createProject;$('#newTask').onclick=()=>state.project?createTask():note('Choose or create a project first.',true);$('#autoAssign').onclick=async()=>{if(!state.project)return note('Choose a project first.',true);try{const r=await api(`/api/projects/${state.project}/auto-assign`,{method:'POST',body:'{}'});note(r.task?`Assigned ${r.task.title} (${r.task.priority}).`:'No ready task and compatible idle worker found.',!r.task);await refresh()}catch(e){note(e.message,true)}};$('#addWorker').onclick=()=>state.project?addWorker():note('Choose a project first.',true);if(state.token)$('#connect').click();
 async function requireCurrentBackend(){
   const r=await fetch('/health',{cache:'no-store'});
   if(!r.ok)throw Error('Coordinator unavailable.');
   const h=await r.json();
-  state.compatible=h.api_version==='2.4' && h.scheduler==='running';
+  state.compatible=h.api_version==='2.5' && h.scheduler==='running';
   if(!state.compatible)throw Error('Older or incompatible coordinator is running. Stop its PowerShell window with Ctrl+C and restart AgentMesh.');
   return h;
 }

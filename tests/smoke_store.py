@@ -182,7 +182,7 @@ class StoreSmoke(unittest.TestCase):
         """);db.commit();db.close()
         Store(path)
         db=sqlite3.connect(path)
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],5)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0],6)
         self.assertEqual(db.execute("SELECT name FROM projects WHERE id='legacy-project'").fetchone()[0],"Legacy")
         self.assertEqual(db.execute("SELECT title FROM tasks WHERE id='legacy-task'").fetchone()[0],"Keep me")
         migrated=db.execute("SELECT project_id,review_status,changed_files FROM checkpoints WHERE id='legacy-checkpoint'").fetchone()

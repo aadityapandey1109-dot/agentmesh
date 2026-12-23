@@ -116,7 +116,11 @@ def test_preview_lifecycle_and_verification(project):
         assert http_check(second["url"])["status"] == "passed"
         result = verify_project(root, previews, pid)
         assert result["build"]["status"] == result["http"]["status"] == "passed"
-        assert result["tests"]["status"] == result["browser"]["status"] == "not_run"
+        assert result["tests"]["status"] == "not_run"
+        if os.environ.get("AGENTMESH_BROWSER_SMOKE") == "1":
+            assert result["browser"]["status"] == "passed"
+        else:
+            assert result["browser"]["status"] in {"not_run", "passed"}
     finally:
         previews.close()
     assert Previews(Store(store.path)).status(pid)["state"] == "stopped"

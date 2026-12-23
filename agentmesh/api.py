@@ -25,6 +25,8 @@ from .results import human_summary
 from .integration import Integrations
 from .preview import Previews, verify_project
 from .delivery import Delivery
+from .resources import sample_resources
+from .project_inspection import inspect_project
 
 DATA = Path(os.environ.get("AGENTMESH_DATA", "./.agentmesh")).expanduser().resolve()
 WORKTREE_ROOT = Path(os.environ.get("AGENTMESH_WORKTREES", str(DATA / "worktrees"))).expanduser().resolve()
@@ -33,7 +35,7 @@ store = Store(DATA / "agentmesh.sqlite3")
 bus = EventBus()
 store.event_sink = bus.publish
 app = FastAPI(title="AgentMesh", version="0.2.0")
-API_VERSION = "2.4"
+API_VERSION = "2.5"
 scheduler = Scheduler(store, WORKTREE_ROOT)
 integrations = Integrations(store)
 previews = Previews(store)
@@ -65,7 +67,7 @@ def authorized(authorization: str | None = Header(default=None)):
 class ProjectIn(BaseModel): name: str = Field(min_length=1, max_length=120); root: str = Field(min_length=1)
 class WorkerIn(BaseModel): name: str = Field(min_length=1, max_length=120); provider: str; capabilities: list[str] = []
 class WorkerPatch(BaseModel): name: str | None = Field(default=None, min_length=1, max_length=120); capabilities: list[str] | None = None
-class TaskIn(BaseModel): key: str; title: str; description: str = ""; acceptance: str = ""; capabilities: list[str] = []; depends: list[str] = []; priority: Literal["critical", "high", "normal", "low"] = "normal"
+class TaskIn(BaseModel): key: str; title: str; description: str = ""; acceptance: str = ""; capabilities: list[str] = []; depends: list[str] = []; priority: Literal["critical", "high", "normal", "low"] = "normal"; require_applied_dependencies: bool = False
 class PlanIn(BaseModel): tasks: list[TaskIn] = Field(min_length=1)
 class ClaimIn(BaseModel): worker_id: str; lease_seconds: int = Field(default=60, ge=5, le=900); task_id: str | None = None
 class AssignIn(ClaimIn): task_id: str
@@ -80,6 +82,9 @@ class AutoAssignIn(BaseModel): task_id: str | None = None
 class RestoreIn(BaseModel): checkpoint_id: str
 class DeliveryCommit(BaseModel): paths: list[str]; message: str; confirmed: bool = False
 class DeliveryPush(BaseModel): remote: str = "origin"; branch: str; confirmed: bool = False
+class ExecutionDetailsIn(HeartbeatIn): kind: Literal["context", "continuation"]; details: dict
+class HandoffIn(BaseModel): worker_id: str; source_version: int = Field(ge=1); confirmed: bool = False
+class RequestPlanIn(BaseModel): goal: str = Field(min_length=1, max_length=4000); preview_only: bool = True
 
 
 @app.on_event("startup")
@@ -108,6 +113,39 @@ def health():
 
 @app.get("/api/providers", dependencies=[Depends(authorized)])
 def providers(): return {"providers": [p.__dict__ for p in provider_info()]}
+
+
+@app.get("/api/resources", dependencies=[Depends(authorized)])
+def resources():
+    return {**sample_resources(WORKTREE_ROOT), **store.health_counts(),
+            "executions": len(scheduler.running), "concurrency": scheduler.concurrency}
+
+
+@app.get("/api/projects/{project_id}/inspection", dependencies=[Depends(authorized)])
+def project_inspection(project_id: str):
+    return operation(inspect_project, project_root(project_id))
+
+
+@app.post("/api/projects/{project_id}/request-plan", dependencies=[Depends(authorized)])
+def request_plan(project_id: str, body: RequestPlanIn):
+    project_root(project_id)
+    goal = body.goal.strip()
+    if not goal:
+        raise HTTPException(422, "Write a project request.")
+    tasks = [
+        {"key": "backend", "title": "Implement data and service changes", "priority": "high", "capabilities": ["coding"],
+         "description": goal + "\nWork on service, data, and endpoint behavior. Coordinate the public interface in the checkpoint.",
+         "acceptance": "Service behavior meets the request and has relevant checks."},
+        {"key": "frontend", "title": "Implement the user interface", "priority": "high", "capabilities": ["coding"],
+         "description": goal + "\nWork on user-facing files. Record any expected service interface in the checkpoint.",
+         "acceptance": "User-facing behavior meets the request and has relevant checks."},
+        {"key": "verification", "title": "Verify the full workflow", "depends": ["backend", "frontend"],
+         "require_applied_dependencies": True, "capabilities": ["coding"],
+         "description": goal + "\nCheck that the relevant approved changes have been applied before running integrated tests.",
+         "acceptance": "The integrated workflow is exercised with recorded tests and any blocking issue is explicit."},
+    ]
+    return {"tasks": tasks if body.preview_only else operation(store.create_tasks, project_id, tasks),
+            "preview_only": body.preview_only}
 
 
 @app.post("/api/projects", dependencies=[Depends(authorized)])
@@ -270,6 +308,31 @@ def task_result(task_id: str):
         result={"checkpoint_id":checkpoint["id"],"summary":human_summary(checkpoint["summary"]),
                 "files":checkpoint["changed_files"],"branch":checkpoint["branch"],"commit":checkpoint["commit_hash"]}
     return {"task":task,"result":result,"worktree_path":path,"events":events}
+
+
+@app.get("/api/tasks/{task_id}/context", dependencies=[Depends(authorized)])
+def task_context(task_id: str):
+    return operation(store.execution_details, task_id)
+
+
+@app.post("/api/tasks/{task_id}/context", dependencies=[Depends(authorized)])
+def record_task_context(task_id: str, body: ExecutionDetailsIn):
+    try:
+        return store.record_execution_details(task_id, body.worker_id, body.lease_token, body.version,
+                                              body.kind, body.details)
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(404, exc.args[0]) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/api/tasks/{task_id}/handoff", dependencies=[Depends(authorized)])
+def handoff_task(task_id: str, body: HandoffIn):
+    if not body.confirmed:
+        raise HTTPException(409, "Confirm the target worker before resuming the task.")
+    return operation(store.handoff, task_id, body.worker_id, body.source_version)
 
 
 @app.get("/api/tasks/{task_id}/checkpoints/latest", dependencies=[Depends(authorized)])
@@ -445,12 +508,22 @@ def delivery_status(project_id: str, remote: str = "origin", refresh: bool = Fal
 
 @app.post("/api/projects/{project_id}/delivery/commit", dependencies=[Depends(authorized)])
 def delivery_commit(project_id: str, body: DeliveryCommit):
-    return operation(delivery.commit, project_root(project_id), body.paths, body.message, body.confirmed)
+    result = operation(delivery.commit, project_root(project_id), body.paths, body.message, body.confirmed)
+    store.save_delivery(project_id, "commit", {"commit": result["commit"], "branch": result["status"]["branch"]})
+    return result
 
 
 @app.post("/api/projects/{project_id}/delivery/push", dependencies=[Depends(authorized)])
 def delivery_push(project_id: str, body: DeliveryPush):
-    return operation(delivery.push, project_root(project_id), body.remote, body.branch, body.confirmed)
+    result = operation(delivery.push, project_root(project_id), body.remote, body.branch, body.confirmed)
+    store.save_delivery(project_id, "push", {"branch": result["branch"], "remote": body.remote})
+    return result
+
+
+@app.get("/api/projects/{project_id}/delivery/history", dependencies=[Depends(authorized)])
+def delivery_history(project_id: str):
+    project_root(project_id)
+    return {"history": store.delivery_history(project_id)}
 
 
 @app.post("/api/checkpoints/{checkpoint_id}/restore-preview", dependencies=[Depends(authorized)])

@@ -17,6 +17,15 @@ from typing import Iterator
 STATES = {"PENDING", "READY", "ASSIGNED", "RUNNING", "CHECKPOINTING", "VALIDATING", "COMPLETED", "WAITING", "BLOCKED", "FAILED", "CANCELLED"}
 PRIORITY_ORDER = """CASE t.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1
     WHEN 'normal' THEN 2 ELSE 3 END, t.created_at, t.rowid"""
+
+
+def unmet_dependencies(task_alias):
+    return f"""SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on
+        WHERE d.task_id={task_alias}.id AND (p.status!='COMPLETED' OR
+            ({task_alias}.require_applied_dependencies=1 AND NOT EXISTS (
+                 SELECT 1 FROM checkpoints cp JOIN integrations i ON i.checkpoint_id=cp.id
+                 WHERE cp.task_id=p.id AND cp.version=p.version AND cp.review_status='approved'
+                   AND i.state='applied')))"""
 TRANSITIONS = {
     "PENDING": {"READY", "BLOCKED", "CANCELLED"}, "READY": {"ASSIGNED", "BLOCKED", "CANCELLED"},
     "ASSIGNED": {"RUNNING", "WAITING", "FAILED", "CANCELLED"}, "RUNNING": {"CHECKPOINTING", "VALIDATING", "WAITING", "FAILED", "CANCELLED"},
@@ -37,8 +46,8 @@ class Store:
         if Path(self.path).is_file() and Path(self.path).stat().st_size:
             with sqlite3.connect(self.path) as source:
                 version=source.execute("PRAGMA user_version").fetchone()[0]
-                if version < 5:
-                    suffix=".pre-v3-" if version < 3 else ".pre-v4-" if version < 4 else ".pre-v5-"
+                if version < 6:
+                    suffix=f".pre-v{max(3,version+1)}-"
                     backup=Path(self.path).with_name(Path(self.path).name+suffix+uuid.uuid4().hex+".bak")
                     with sqlite3.connect(backup) as destination:
                         source.backup(destination)
@@ -89,6 +98,131 @@ class Store:
                 if "priority" not in columns: c.execute("ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'")
                 c.execute("CREATE INDEX IF NOT EXISTS idx_tasks_project_priority ON tasks(project_id,priority,status,created_at)")
                 c.execute("PRAGMA user_version=5")
+            if version < 6:
+                columns = {row["name"] for row in c.execute("PRAGMA table_info(tasks)")}
+                if "require_applied_dependencies" not in columns:
+                    c.execute("ALTER TABLE tasks ADD COLUMN require_applied_dependencies INTEGER NOT NULL DEFAULT 0")
+                c.executescript("""
+                CREATE TABLE IF NOT EXISTS execution_contexts(
+                    task_id TEXT NOT NULL REFERENCES tasks(id),
+                    version INTEGER NOT NULL,
+                    details TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(task_id,version)
+                );
+                CREATE TABLE IF NOT EXISTS continuations(
+                    task_id TEXT NOT NULL REFERENCES tasks(id),
+                    source_version INTEGER NOT NULL,
+                    details TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(task_id,source_version)
+                );
+                CREATE TABLE IF NOT EXISTS handoffs(
+                    task_id TEXT NOT NULL REFERENCES tasks(id),
+                    source_version INTEGER NOT NULL,
+                    resume_version INTEGER NOT NULL,
+                    PRIMARY KEY(task_id,resume_version),
+                    FOREIGN KEY(task_id,source_version) REFERENCES continuations(task_id,source_version)
+                );
+                CREATE TABLE IF NOT EXISTS delivery_history(
+                    id INTEGER PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+                    action TEXT NOT NULL, details TEXT NOT NULL, created_at TEXT NOT NULL
+                );
+                PRAGMA user_version=6;
+                """)
+
+    def execution_details(self, task_id):
+        with self.db() as connection:
+            if not connection.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone():
+                raise KeyError("task not found")
+            data = {}
+            for kind, table, version in (("context", "execution_contexts", "version"),
+                                         ("continuation", "continuations", "source_version")):
+                row = connection.execute(
+                    f"SELECT {version} AS version,details,created_at FROM {table} WHERE task_id=? ORDER BY {version} DESC LIMIT 1",
+                    (task_id,),
+                ).fetchone()
+                if row:
+                    data[kind] = {**json.loads(row["details"]), "attempt_version": row["version"],
+                                  "created_at": row["created_at"]}
+            return data
+
+    def record_execution_details(self, task_id, worker_id, token, version, kind, details):
+        if kind not in {"context", "continuation"} or details.get("schema_version") != 1:
+            raise ValueError("unsupported execution details")
+        payload = json.dumps(details)
+        if len(payload.encode("utf-8")) > 40_000 or contains_potential_secret(payload):
+            raise ValueError("execution details exceed the size or credential policy")
+        with self.db(write=True) as connection:
+            task = connection.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+            if not task:
+                raise KeyError("task not found")
+            if ((task["worker_id"], task["lease_token"], task["version"]) != (worker_id, token, version)
+                or task["status"] != "RUNNING" or not task["lease_until"] or task["lease_until"] < now()):
+                raise PermissionError("stale or invalid execution lease")
+            table = "execution_contexts" if kind == "context" else "continuations"
+            changed = connection.execute(f"INSERT OR IGNORE INTO {table} VALUES(?,?,?,?)",
+                                         (task_id, version, payload, now()))
+            if changed.rowcount:
+                self.event(connection, task["project_id"], "execution." + kind, {"task_id": task_id, "version": version})
+            return {"recorded": bool(changed.rowcount)}
+
+    def dependency_context(self, task_id):
+        with self.db() as c:
+            return [dict(row) for row in c.execute("""
+                SELECT t.title, cp.id AS checkpoint_id, cp.summary
+                FROM task_dependencies d JOIN tasks t ON t.id=d.depends_on
+                JOIN checkpoints cp ON cp.id=(SELECT id FROM checkpoints WHERE task_id=t.id
+                    AND review_status='approved' ORDER BY created_at DESC,rowid DESC LIMIT 1)
+                WHERE d.task_id=? AND t.status='COMPLETED' ORDER BY t.created_at,t.rowid LIMIT 5
+            """, (task_id,))]
+
+    def save_delivery(self, project_id, action, evidence):
+        with self.db() as c:
+            c.execute("INSERT INTO delivery_history(project_id,action,details,created_at) VALUES(?,?,?,?)",
+                      (project_id, action, json.dumps(evidence), now()))
+            self.event(c, project_id, "delivery." + action, {})
+
+    def delivery_history(self, project_id):
+        with self.db() as c:
+            rows = c.execute("""SELECT action,details,created_at FROM delivery_history
+                                WHERE project_id=? ORDER BY id DESC LIMIT 100""", (project_id,))
+            return [{**dict(row), "details": json.loads(row["details"])} for row in rows]
+
+    def handoff(self, task_id, worker_id, source_version):
+        """Assign the failed attempt once, optionally selecting another compatible local worker."""
+        with self.db(write=True) as c:
+            task = c.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+            if not task:
+                raise KeyError("task not found")
+            if task["status"] != "FAILED" or task["version"] != source_version or task["attempts"] >= 5:
+                raise ValueError("handoff requires the current failed attempt within its retry limit")
+            record = c.execute("SELECT details FROM continuations WHERE task_id=? AND source_version=?",
+                               (task_id, source_version)).fetchone()
+            if not record or not json.loads(record["details"]).get("snapshot"):
+                raise ValueError("no resumable snapshot for this attempt")
+            if c.execute("""SELECT 1 FROM task_dependencies d JOIN tasks t ON d.depends_on=t.id
+                             WHERE d.task_id=? AND t.status!='COMPLETED'""", (task_id,)).fetchone():
+                raise ValueError("task prerequisites are incomplete")
+            workers = c.execute("""SELECT w.* FROM workers w WHERE w.project_id=? AND w.id=? AND w.id!=?
+                                     AND w.online=1 AND w.deleted=0 AND w.provider!='manual'
+                                     AND NOT EXISTS(SELECT 1 FROM tasks a WHERE a.worker_id=w.id
+                                         AND a.status IN ('ASSIGNED','RUNNING','CHECKPOINTING'))""",
+                                (task["project_id"], worker_id, task["worker_id"] or "")).fetchall()
+            required = set(json.loads(task["capabilities"]))
+            worker = next((w for w in workers if required <= set(json.loads(w["capabilities"]))), None)
+            if not worker:
+                raise ValueError("choose a different eligible, idle coding worker")
+            c.execute("INSERT INTO handoffs VALUES(?,?,?)", (task_id, source_version, source_version + 1))
+            self.event(c, task["project_id"], "task.handoff",
+                       {"task_id": task_id, "worker_id": worker["id"], "version": source_version})
+            return self._assign(c, task["project_id"], worker["id"], task_id)
+
+    def _continuation_for(self, connection, task_id, version):
+        row = connection.execute("""SELECT c.details FROM handoffs h JOIN continuations c
+                                      ON h.task_id=c.task_id AND h.source_version=c.source_version
+                                   WHERE h.task_id=? AND h.resume_version=?""", (task_id, version)).fetchone()
+        return json.loads(row["details"]) if row else None
 
     def integration_record(self, checkpoint_id):
         with self.db() as c:
@@ -102,6 +236,14 @@ class Store:
             c.execute("INSERT INTO integrations VALUES(?,?,?,?,?) ON CONFLICT(checkpoint_id) DO UPDATE SET state=excluded.state,details=excluded.details,updated_at=excluded.updated_at",
                       (checkpoint_id,project_id,state,json.dumps(details),now()))
             self.event(c,project_id,"integration."+state,{"checkpoint_id":checkpoint_id,"state":state})
+            if state == "applied":
+                self._release_dependencies(c, project_id)
+
+    def _release_dependencies(self, connection, project_id):
+        connection.execute(
+            "UPDATE tasks SET status='READY' WHERE project_id=? AND status='PENDING' AND NOT EXISTS ("
+            + unmet_dependencies("tasks") + ")", (project_id,),
+        )
 
     def project_run(self, project_id, kind):
         with self.db() as c:
@@ -160,7 +302,8 @@ class Store:
         with self.db() as c: return [dict(r) for r in c.execute("SELECT id,name,root,created_at FROM projects ORDER BY created_at DESC")]
 
     def register_worker(self, project_id: str, name: str, provider: str, capabilities: list[str]) -> dict:
-        if provider not in {"manual","simulated","codex","claude","antigravity"}:
+        from .providers import PROVIDERS
+        if provider != "manual" and provider not in PROVIDERS:
             raise ValueError("unknown worker type")
         wid = str(uuid.uuid4())
         with self.db() as c:
@@ -243,8 +386,8 @@ class Store:
         with self.db(write=True) as c:
             if not c.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone():
                 raise KeyError("project not found")
-            sql="""SELECT t.id,t.capabilities FROM tasks t WHERE t.project_id=? AND t.status='READY'
-                AND NOT EXISTS(SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=t.id AND p.status!='COMPLETED')"""
+            sql = ("SELECT t.id,t.capabilities FROM tasks t WHERE t.project_id=? AND t.status='READY' "
+                   "AND NOT EXISTS (" + unmet_dependencies("t") + ")")
             args = [project_id]
             if task_id is not None:
                 if not c.execute("SELECT 1 FROM tasks WHERE id=? AND project_id=?", (task_id, project_id)).fetchone():
@@ -272,10 +415,12 @@ class Store:
 
     def recover_expired(self):
         with self.db(write=True) as c:
-            rows=c.execute("SELECT id,project_id,worker_id,attempts,status FROM tasks WHERE status IN ('ASSIGNED','RUNNING','CHECKPOINTING') AND lease_until IS NOT NULL AND lease_until<?",(now(),)).fetchall()
+            rows=c.execute("SELECT id,project_id,worker_id,attempts,status,version FROM tasks WHERE status IN ('ASSIGNED','RUNNING','CHECKPOINTING') AND lease_until IS NOT NULL AND lease_until<?",(now(),)).fetchall()
             for r in rows:
                 worker=c.execute("SELECT online,deleted FROM workers WHERE id=?",(r["worker_id"],)).fetchone()
-                state="ASSIGNED" if r["status"]=="ASSIGNED" and worker and worker["online"] and not worker["deleted"] and r["attempts"]<3 else "FAILED"
+                can_reclaim = (r["status"]=="ASSIGNED" and worker and worker["online"] and not worker["deleted"]
+                               and r["attempts"]<3 and not self._continuation_for(c,r["id"],r["version"]))
+                state = "ASSIGNED" if can_reclaim else "FAILED"
                 c.execute("UPDATE tasks SET status=?,worker_id=?,lease_token=NULL,lease_until=NULL,version=version+1 WHERE id=?",
                           (state,r["worker_id"] if state=="ASSIGNED" else None,r["id"]))
                 self.event(c,r["project_id"],"task.lease_expired",{"task_id":r["id"],"worker_id":r["worker_id"],"state":state})
@@ -318,7 +463,7 @@ class Store:
                 if len(deps) != len(set(deps)): raise ValueError("task dependencies must be unique")
                 if x.get("priority","normal") not in {"critical","high","normal","low"}: raise ValueError("priority must be critical, high, normal, or low")
                 if any(d not in ids for d in deps): raise ValueError("dependency must name a task in this plan")
-                c.execute("INSERT INTO tasks(id,project_id,title,description,acceptance,capabilities,depends,status,created_at,priority) VALUES(?,?,?,?,?,?,?,?,?,?)",(tid,project_id,x["title"],x.get("description",""),x.get("acceptance",""),json.dumps(x.get("capabilities",[])),json.dumps(deps),"PENDING",now(),x.get("priority","normal")))
+                c.execute("INSERT INTO tasks(id,project_id,title,description,acceptance,capabilities,depends,status,created_at,priority,require_applied_dependencies) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(tid,project_id,x["title"],x.get("description",""),x.get("acceptance",""),json.dumps(x.get("capabilities",[])),json.dumps(deps),"PENDING",now(),x.get("priority","normal"),int(x.get("require_applied_dependencies",False))))
                 self.event(c,project_id,"task.created",{"task_id":tid,"title":x["title"]})
             for x in tasks:
                 for d in x.get("depends",[]): c.execute("INSERT INTO task_dependencies VALUES(?,?)",(ids[x["key"]],ids[d]))
@@ -339,7 +484,7 @@ class Store:
         return [self.task(r) for r in rows]
 
     def task(self, r):
-        return {"id":r["id"],"project_id":r["project_id"],"title":r["title"],"description":r["description"],"acceptance":r["acceptance"],"capabilities":json.loads(r["capabilities"]),"depends":json.loads(r["depends"]),"priority":r["priority"],"status":r["status"],"version":r["version"],"worker_id":r["worker_id"],"attempts":r["attempts"]}
+        return {"id":r["id"],"project_id":r["project_id"],"title":r["title"],"description":r["description"],"acceptance":r["acceptance"],"capabilities":json.loads(r["capabilities"]),"depends":json.loads(r["depends"]),"priority":r["priority"],"status":r["status"],"version":r["version"],"worker_id":r["worker_id"],"attempts":r["attempts"],"require_applied_dependencies":bool(r["require_applied_dependencies"])}
 
     def claim(self, project_id: str, worker_id: str, lease_seconds=60, task_id: str | None=None):
         self.recover_expired()
@@ -350,9 +495,9 @@ class Store:
             caps=set(json.loads(w["capabilities"]))
             c.execute("UPDATE workers SET heartbeat=? WHERE id=?",(now(),worker_id))
             self.event(c,project_id,"worker.heartbeat",{"worker_id":worker_id,"task_id":task_id})
-            query="""SELECT t.* FROM tasks t WHERE t.project_id=? AND
+            query = """SELECT t.* FROM tasks t WHERE t.project_id=? AND
                 (t.status='READY' OR (t.status='ASSIGNED' AND t.worker_id=? AND t.lease_token IS NULL))
-                AND NOT EXISTS(SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=t.id AND p.status!='COMPLETED')"""
+                AND NOT EXISTS (""" + unmet_dependencies("t") + ")"
             args=[project_id,worker_id]
             if task_id:query+=" AND t.id=?";args.append(task_id)
             candidates=c.execute(query+" ORDER BY "+PRIORITY_ORDER,args).fetchall()
@@ -364,7 +509,9 @@ class Store:
                 if changed.rowcount:
                     self.event(c,project_id,"task.assigned",{"task_id":r["id"],"worker_id":worker_id,"version":version})
                     out=c.execute("SELECT * FROM tasks WHERE id=?",(r["id"],)).fetchone()
-                    return {**self.task(out),"lease_token":token,"lease_until":expiry.isoformat()}
+                    continuation = self._continuation_for(c, r["id"], version)
+                    return {**self.task(out),"lease_token":token,"lease_until":expiry.isoformat(),
+                            **({"continuation": continuation} if continuation else {})}
         return None
 
     def transition(self, task_id, worker_id, token, version, state):
@@ -381,7 +528,7 @@ class Store:
                 c.execute("UPDATE tasks SET lease_token=NULL,lease_until=NULL WHERE id=?",(task_id,))
             kind={"RUNNING":"task.started","FAILED":"task.failed","CANCELLED":"task.cancelled"}.get(state,"task.updated")
             self.event(c,r["project_id"],kind,{"task_id":task_id,"worker_id":worker_id,"state":state,"version":version})
-    def review(self, task_id: str, decision: str):
+    def review(self, task_id: str, decision: str, *, checkpoint_id=None):
         if decision not in {"approve","reject"}: raise ValueError("decision must be approve or reject")
         with self.db(write=True) as c:
             r=c.execute("SELECT * FROM tasks WHERE id=?",(task_id,)).fetchone()
@@ -391,6 +538,8 @@ class Store:
                 "SELECT * FROM checkpoints WHERE task_id=? AND version=? AND worker_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1",
                 (task_id, r["version"], r["worker_id"]),
             ).fetchone()
+            if checkpoint_id is not None and (not checkpoint or checkpoint["id"] != checkpoint_id):
+                raise ValueError("checkpoint is no longer the current execution result")
             if decision == "approve":
                 if not checkpoint or checkpoint["review_status"] == "rejected":
                     raise ValueError("approval requires a checkpoint from the current attempt")
@@ -399,7 +548,7 @@ class Store:
                     raise ValueError("stored checkpoint integrity check failed")
             if decision=="approve":
                 c.execute("UPDATE tasks SET status='COMPLETED' WHERE id=? AND status='VALIDATING'",(task_id,))
-                c.execute("UPDATE tasks SET status='READY' WHERE project_id=? AND status='PENDING' AND NOT EXISTS(SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=tasks.id AND p.status!='COMPLETED')",(r["project_id"],))
+                self._release_dependencies(c, r["project_id"])
             else:
                 c.execute("UPDATE tasks SET status='READY',worker_id=NULL,lease_token=NULL,lease_until=NULL,version=version+1 WHERE id=? AND status='VALIDATING'",(task_id,))
             if checkpoint and checkpoint["review_status"] == "pending":
@@ -542,7 +691,9 @@ class Store:
                 c.execute("DELETE FROM task_dependencies WHERE task_id=?",(task_id,))
                 for dep in newdeps:c.execute("INSERT INTO task_dependencies VALUES(?,?)",(task_id,dep))
                 values["depends"]=json.dumps(newdeps)
-                values["status"]="READY" if all((c.execute("SELECT status FROM tasks WHERE id=?",(dep,)).fetchone()[0]=="COMPLETED") for dep in newdeps) else "PENDING"
+                unmet = c.execute("SELECT 1 FROM tasks WHERE id=? AND EXISTS (" + unmet_dependencies("tasks") + ")",
+                                  (task_id,)).fetchone()
+                values["status"] = "PENDING" if unmet else "READY"
             assignments=[]
             for field,value in values.items():assignments.append(f"{field}=?")
             params=[]
@@ -568,7 +719,8 @@ class Store:
             if not r: raise KeyError("task not found")
             if r["status"] not in {"FAILED","BLOCKED"}: raise ValueError("only failed or blocked tasks can be retried")
             if r["attempts"] >= 5: raise ValueError("task retry limit reached")
-            waiting=c.execute("SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=? AND p.status!='COMPLETED' LIMIT 1",(task_id,)).fetchone()
+            waiting=c.execute("SELECT 1 FROM tasks WHERE id=? AND EXISTS (" + unmet_dependencies("tasks") + ")",
+                              (task_id,)).fetchone()
             state="BLOCKED" if waiting else "READY"
             worker=c.execute("SELECT * FROM workers WHERE id=? AND online=1 AND deleted=0",(r["worker_id"],)).fetchone()
             busy=worker and c.execute("SELECT 1 FROM tasks WHERE worker_id=? AND status IN ('ASSIGNED','RUNNING','CHECKPOINTING')",(worker["id"],)).fetchone()

@@ -6,6 +6,9 @@ if (-not (Test-Path -LiteralPath $Python)) {
     throw 'Create the project virtual environment and install the package first. See INSTALLATION.md.'
 }
 if ($Port -lt 1 -or $Port -gt 65535) { throw 'Port must be between 1 and 65535.' }
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    throw 'Git was not found on PATH. Install Git for Windows and open a new PowerShell session.'
+}
 $Dashboard = Join-Path $ProjectRoot 'frontend\index.html'
 if (-not (Test-Path -LiteralPath $Dashboard)) { throw 'Dashboard file is missing.' }
 try {
@@ -14,11 +17,15 @@ try {
     $Existing = $null
 }
 if ($Existing -and $Existing.status -eq 'ok') {
-    if ($Existing.api_version -ne '2.4' -or $Existing.scheduler -ne 'running') {
+    if ($Existing.api_version -ne '2.5' -or $Existing.scheduler -ne 'running') {
         throw "An older or incompatible AgentMesh server is running on port $Port. Stop its PowerShell window with Ctrl+C, then run this script again."
     }
     Write-Host "AgentMesh is already running at http://127.0.0.1:$Port"
     return
+}
+& $Python -c "import fastapi, uvicorn; assert __import__('sys').version_info >= (3, 11)"
+if ($LASTEXITCODE -ne 0) {
+    throw "The virtual environment needs Python 3.11+ and AgentMesh dependencies. Run .\.venv\Scripts\python.exe -m pip install -e '.[test]'."
 }
 if (-not $env:AGENTMESH_TOKEN) {
     $env:AGENTMESH_TOKEN = [Guid]::NewGuid().ToString('N')

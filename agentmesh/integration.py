@@ -96,7 +96,7 @@ class Integrations:
                 task = self.store.get_task(cp["task_id"])
                 latest = self.store.latest_checkpoint(cp["task_id"])
                 if task["status"] == "VALIDATING" and latest["id"] == checkpoint_id:
-                    self.store.review(cp["task_id"], decision)
+                    self.store.review(cp["task_id"], decision, checkpoint_id=checkpoint_id)
                 else:
                     self.store.review_checkpoint(checkpoint_id, decision)
             state = "approved" if decision == "approve" else "rejected"

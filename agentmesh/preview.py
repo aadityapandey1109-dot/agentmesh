@@ -270,11 +270,17 @@ def verify_project(root, previews, project_id):
         else:
             try:
                 with sync_playwright() as playwright:
+                    if not Path(playwright.chromium.executable_path).is_file():
+                        results["browser"] = {"status": "not_run", "message": "Install Playwright Chromium to run browser checks."}
+                        return results
                     browser = playwright.chromium.launch()
                     page = browser.new_page()
-                    page.goto(previews.status(project_id)["url"], wait_until="load", timeout=15000)
+                    response = page.goto(previews.status(project_id)["url"], wait_until="load", timeout=15000)
                     browser.close()
-                results["browser"] = {"status": "passed", "message": "Preview loaded in Chromium."}
+                if response is None or not response.ok:
+                    results["browser"] = {"status": "failed", "message": "Chromium did not receive a successful page response."}
+                else:
+                    results["browser"] = {"status": "passed", "message": "Preview loaded in Chromium."}
             except Exception as exc:
                 results["browser"] = {"status": "failed", "message": str(exc)}
     return results

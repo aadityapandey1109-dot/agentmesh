@@ -5,6 +5,7 @@ import json
 import hashlib
 import os
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -21,6 +22,8 @@ class ProviderInfo:
     version: str | None
     authenticated: bool | None
     capabilities: list[str]
+    model: str | None = None
+    detail: str | None = None
 
 @dataclass
 class RunResult:
@@ -36,7 +39,7 @@ class RunResult:
 class ProviderError(RuntimeError): pass
 
 def _capture(command: list[str], cwd: Path, timeout: int, env: dict[str,str] | None=None, cancel: threading.Event | None=None, input_text: str | None=None) -> tuple[int | None,str,str,bool,bool]:
-    proc=subprocess.Popen(command,cwd=cwd,env=child_environment(env),stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    proc=subprocess.Popen(command,cwd=cwd,env=child_environment(env),stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=os.name!="nt")
     out=bytearray(); err=bytearray()
     def drain(pipe,buf):
         while True:
@@ -61,15 +64,36 @@ def _capture(command: list[str], cwd: Path, timeout: int, env: dict[str,str] | N
         if time.monotonic()>=deadline: timed_out=True; break
         time.sleep(.2)
     if timed_out or cancelled:
-        proc.terminate()
-        try: proc.wait(timeout=3)
-        except subprocess.TimeoutExpired: proc.kill(); proc.wait()
+        stop_process_tree(proc)
     rc=proc.returncode
     if writer: writer.join(timeout=3)
     for t in threads:t.join(timeout=3)
     if proc.stdout: proc.stdout.close()
     if proc.stderr: proc.stderr.close()
     return rc,out.decode("utf-8","replace"),err.decode("utf-8","replace"),timed_out,cancelled
+
+
+def stop_process_tree(proc):
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True,
+                           timeout=5, env=child_environment())
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        if proc.poll() is None:
+            proc.kill()
+    else:
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(proc.pid, sig)
+            except ProcessLookupError:
+                break
+            if sig == signal.SIGTERM:
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    pass
+    proc.wait()
 
 class Provider:
     name="provider"; candidates=(); capabilities=("coding",)
@@ -135,6 +159,110 @@ class AntigravityProvider(Provider):
     def auth_command(self, executable):return [executable,"login","--status"]
     def command(self, executable, task):return [executable,"-p","--output-format","stream-json","--mode","accept-edits",task]
 
+
+class GeminiProvider(Provider):
+    name = "gemini"
+    candidates = ("gemini",)
+    capabilities = ("coding", "workspace-write")
+    stdin_prompt = True
+
+    def command(self, executable, task):
+        command = [executable, "--sandbox", "--approval-mode", "auto_edit",
+                   "--output-format", "stream-json", "--prompt", "Follow the task from standard input."]
+        model = os.environ.get("AGENTMESH_GEMINI_MODEL")
+        return command + ["--model", model] if model else command
+
+    def _result_event(self, stdout):
+        for line in reversed(stdout.splitlines()):
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(event, dict) and event.get("type") == "result":
+                return event
+        return {}
+
+    def usage(self, stdout):
+        stats = self._result_event(stdout).get("stats")
+        return stats if isinstance(stats, dict) else None
+
+    def run(self, task, workspace, *, timeout=900, cancel=None):
+        result = super().run(task, workspace, timeout=timeout, cancel=cancel)
+        if result.returncode == 0 and not result.error:
+            event = self._result_event(result.stdout)
+            if event.get("status") != "success":
+                result.error = "Gemini did not report a successful result"
+        return result
+
+
+class GenericProvider(Provider):
+    name = "generic"
+    stdin_prompt = True
+
+    def locate(self):
+        configured = os.environ.get("AGENTMESH_GENERIC_EXECUTABLE")
+        if not configured:
+            return None
+        executable = Path(configured)
+        if not executable.is_absolute() or not executable.is_file():
+            return None
+        if os.name == "nt" and executable.suffix.lower() != ".exe":
+            return None
+        return str(executable.resolve()) if os.access(executable, os.X_OK) else None
+
+    def command(self, executable, task):
+        return [executable]
+
+    def info(self):
+        executable = self.locate()
+        return ProviderInfo(self.name, executable, None, None, list(self.capabilities),
+                            detail="Operator-configured executable" if executable else "Configure AGENTMESH_GENERIC_EXECUTABLE.")
+
+
+class OllamaProvider(Provider):
+    name = "ollama"
+    capabilities = ("coding", "workspace-write")
+
+    def info(self):
+        from .ollama_worker import installed_models
+        model = os.environ.get("AGENTMESH_OLLAMA_MODEL")
+        if not model:
+            return ProviderInfo(self.name, None, None, None, list(self.capabilities),
+                                detail="Set AGENTMESH_OLLAMA_MODEL to an installed local model.")
+        try:
+            ready = model in installed_models()
+        except (OSError, TypeError, KeyError, ValueError):
+            ready = False
+        return ProviderInfo(self.name, "local:ollama" if ready else None, None, None,
+                            list(self.capabilities), model, None if ready else "Start Ollama and install the configured model.")
+
+    def run(self, task, workspace, *, timeout=900, cancel=None):
+        from .ollama_worker import FORMAT, apply_edits, request
+        start = time.monotonic()
+        model = os.environ.get("AGENTMESH_OLLAMA_MODEL")
+        try:
+            if not model:
+                raise ValueError("Ollama model is not configured")
+            if cancel is not None and cancel.is_set():
+                raise ValueError("cancelled after lease loss")
+            payload = request("POST", "/api/chat", {
+                "model": model, "stream": False, "format": FORMAT, "options": {"temperature": 0},
+                "messages": [
+                    {"role": "system", "content": "Return JSON file replacements only. Use files with relative path and complete content. Do not output commands. If blocked, return an empty files list."},
+                    {"role": "user", "content": task},
+                ],
+            }, timeout=min(timeout, 120))
+            paths = apply_edits(Path(workspace).resolve(), payload["message"]["content"], cancel)
+        except TimeoutError:
+            return RunResult(self.name, None, "", "", time.monotonic() - start, True, None, "timed out")
+        except (OSError, TypeError, KeyError, ValueError) as exc:
+            return RunResult(self.name, 1, "", "", time.monotonic() - start, False, None,
+                             str(exc) if type(exc) is ValueError else "Local Ollama request or edit failed")
+        usage = {key: payload[key] for key in ("prompt_eval_count", "eval_count")
+                 if type(payload.get(key)) is int and payload[key] >= 0}
+        summary = f"Ollama proposed {len(paths)} file replacement(s)."
+        return RunResult(self.name, 0, summary, "", time.monotonic() - start, False, usage or None, None)
+
 class SimulatedProvider(Provider):
     """Deterministic local fixture for demos and end-to-end development."""
     name="simulated"; candidates=(); capabilities=("coding","simulation")
@@ -161,6 +289,6 @@ class SimulatedProvider(Provider):
                           json.dumps(result,indent=2,sort_keys=True)+"\n",encoding="utf-8")
         return RunResult(self.name,0,json.dumps(result,sort_keys=True),"",time.monotonic()-start,False,result,None)
 
-PROVIDERS={p.name:p for p in (CodexProvider(),ClaudeCodeProvider(),AntigravityProvider(),SimulatedProvider())}
+PROVIDERS={p.name:p for p in (CodexProvider(),ClaudeCodeProvider(),AntigravityProvider(),GeminiProvider(),OllamaProvider(),GenericProvider(),SimulatedProvider())}
 
 def provider_info() -> list[ProviderInfo]:return [adapter.info() for adapter in PROVIDERS.values()]

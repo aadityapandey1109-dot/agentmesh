@@ -68,6 +68,7 @@ def mesh(tmp_path):
 
     try:
         request.port = port
+        request.token = token
         start()
         project = request("/api/projects", {"name": "Fixture", "root": str(repo)})["id"]
         yield request, project, start, stop, git

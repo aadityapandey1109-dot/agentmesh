@@ -25,14 +25,25 @@ class Worktrees:
             raise WorktreeError("worktree storage must be outside the project repository")
         self.root.mkdir(parents=True,exist_ok=True)
 
-    def create(self, task_id: str, version: int) -> dict:
+    def create(self, task_id: str, version: int, *, continuation=None) -> dict:
         safe=re.sub(r"[^a-zA-Z0-9_-]","-",task_id)[:32]
         branch=f"agentmesh/{safe}-v{version}-{uuid.uuid4().hex[:8]}"
         path=(self.root/f"{safe}-v{version}-{uuid.uuid4().hex[:8]}").resolve()
         if self.root not in path.parents: raise WorktreeError("worktree path escaped configured root")
         base=git(self.repo,"rev-parse","HEAD")
-        git(self.repo,"worktree","add","-b",branch,str(path),base)
-        return {"path":str(path),"branch":branch,"base_commit":base}
+        start = base
+        if continuation is not None:
+            snapshot = continuation["snapshot"]
+            start = snapshot["commit"]
+            source_branch = snapshot["branch"]
+            if (not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", start)
+                or not re.fullmatch(r"agentmesh/[a-zA-Z0-9_-]+", source_branch)
+                or snapshot["base"] != base
+                or git(self.repo, "rev-parse", "--verify", "refs/heads/" + source_branch) != start):
+                raise WorktreeError("handoff snapshot no longer matches the repository")
+            git(self.repo, "merge-base", "--is-ancestor", base, start)
+        git(self.repo,"worktree","add","-b",branch,str(path),start)
+        return {"path":str(path),"branch":branch,"base_commit":base,"execution_start":start}
 
     def _changed_paths(self, work):
         records=iter(git(work,"status","--porcelain=v1","-z","--untracked-files=all").split("\0"))
