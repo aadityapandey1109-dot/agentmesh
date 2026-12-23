@@ -1,0 +1,5 @@
+WARNING: The directory '<home>/Library/Caches/pip' or its parent directory is not owned or is not writable by the current user. The cache has been disabled. Check the permissions and owner of that directory. If executing pip with sudo, you should use sudo's -H flag.
+Processing <home>/Documents/Codex/2026-12-23/https-github-com-aadityapandey1109-dot-agentmesh/outputs/agentmesh-v4-dist/agentmesh-0.1.0-py3-none-any.whl
+Installing collected packages: agentmesh
+Successfully installed agentmesh-0.1.0
+Wheel import, packaged dashboard, coordinator startup, and bearer auth passed.

@@ -1,0 +1,296 @@
+{
+  "branch": "codex/agentmesh-v4-release-blockers",
+  "implementation_commit": "02e145b864a75faca6636bb6632d6f12212c0c91",
+  "release_decision": "BUILDABLE WITH BLOCKERS",
+  "scope": "MVP criteria mapped to both supplied V4 and MVP briefs. This denominator is not directly comparable to the prior V3 tracker.",
+  "implementation": {
+    "implemented": 20,
+    "partial": 8,
+    "total": 28,
+    "percentage": 71.43
+  },
+  "verification": {
+    "passed_within_scope": 22,
+    "fixture_only": 3,
+    "blocked": 2,
+    "skipped": 1,
+    "covered": 25,
+    "coverage_percentage": 89.29,
+    "total": 28
+  },
+  "requirements": [
+    {
+      "id": 1,
+      "requirement": "Project registration and inspection",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "API, browser and disposable Git project."
+    },
+    {
+      "id": 2,
+      "requirement": "Project creation and project-specific settings",
+      "implementation": "PARTIAL",
+      "verification": "PASSED",
+      "evidence": "Registration and inspection pass; no full new-project scaffold or settings editor."
+    },
+    {
+      "id": 3,
+      "requirement": "Worker registration and lifecycle",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Scheduler worker status, assignment and restart coverage."
+    },
+    {
+      "id": 4,
+      "requirement": "Task creation and priorities",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Store and dashboard/API acceptance."
+    },
+    {
+      "id": 5,
+      "requirement": "Natural-language task decomposition",
+      "implementation": "PARTIAL",
+      "verification": "PASSED",
+      "evidence": "Working full stack request template; open-ended decomposition is outside this checkpoint."
+    },
+    {
+      "id": 6,
+      "requirement": "Dependency scheduling",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Prerequisite approval, application and verification gating."
+    },
+    {
+      "id": 7,
+      "requirement": "Automatic and manual assignment",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Capability and priority ordering and concurrency tests."
+    },
+    {
+      "id": 8,
+      "requirement": "Concurrent execution and isolated worktrees",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Parallel simulated workers, kept separate from original project."
+    },
+    {
+      "id": 9,
+      "requirement": "Execution logs and checkpoints",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Versioned checkpoints, event history and task UI."
+    },
+    {
+      "id": 10,
+      "requirement": "Review and approval",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Exact current attempt and checkpoint; rejection and approval tested."
+    },
+    {
+      "id": 11,
+      "requirement": "Integration and rollback",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Clean target checks, conflict handling and pre-apply recovery worktree."
+    },
+    {
+      "id": 12,
+      "requirement": "Selective application and change requests",
+      "implementation": "PARTIAL",
+      "verification": "PASSED",
+      "evidence": "Full checkpoint review tested; selective commit staging exists, but selective checkpoint application and threaded change requests remain."
+    },
+    {
+      "id": 13,
+      "requirement": "Scoped context",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Tracked Git blob context, approved evidence and per-attempt inspection."
+    },
+    {
+      "id": 14,
+      "requirement": "Persistent project decisions and history search",
+      "implementation": "PARTIAL",
+      "verification": "PASSED",
+      "evidence": "Attempts and context persist; editable project decisions and search are incomplete."
+    },
+    {
+      "id": 15,
+      "requirement": "Provider handoff and retry",
+      "implementation": "IMPLEMENTED",
+      "verification": "FIXTURE",
+      "evidence": "Real Git snapshots and SQLite state; provider failures are injected fixtures."
+    },
+    {
+      "id": 16,
+      "requirement": "Codex execution",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Live calculator change, reviewed application, Chromium arithmetic and clear control."
+    },
+    {
+      "id": 17,
+      "requirement": "Gemini execution",
+      "implementation": "IMPLEMENTED",
+      "verification": "BLOCKED",
+      "evidence": "Headless adapter and opt-in regression exist. CLI and credentials absent."
+    },
+    {
+      "id": 18,
+      "requirement": "Ollama execution",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Live local model creates and checkpoints the requested file."
+    },
+    {
+      "id": 19,
+      "requirement": "Generic CLI and manual contribution",
+      "implementation": "PARTIAL",
+      "verification": "FIXTURE",
+      "evidence": "Interfaces exist. No live compatible generic CLI or full dashboard manual submission verified."
+    },
+    {
+      "id": 20,
+      "requirement": "Preview and project tests",
+      "implementation": "PARTIAL",
+      "verification": "PASSED",
+      "evidence": "Static preview, project checks and Chromium verified. Optional Vite remains skipped."
+    },
+    {
+      "id": 21,
+      "requirement": "Persistence and restart",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "SQLite migration, worktree recovery and restart smoke."
+    },
+    {
+      "id": 22,
+      "requirement": "Reviewed GitHub branch delivery and history",
+      "implementation": "IMPLEMENTED",
+      "verification": "FIXTURE",
+      "evidence": "Account/transport fixture with real Git refs through application endpoints. Live GitHub blocked."
+    },
+    {
+      "id": 23,
+      "requirement": "PR preparation and release workflow",
+      "implementation": "PARTIAL",
+      "verification": "SKIPPED",
+      "evidence": "Verified state renders a compare link. PR submission and release workflow are absent."
+    },
+    {
+      "id": 24,
+      "requirement": "Security and credential protection",
+      "implementation": "PARTIAL",
+      "verification": "PASSED",
+      "evidence": "Local scope, auth, filtered changes and no-force delivery covered. OS containment and independent review remain."
+    },
+    {
+      "id": 25,
+      "requirement": "Windows compatibility and published CI",
+      "implementation": "IMPLEMENTED",
+      "verification": "BLOCKED",
+      "evidence": "V3 Windows ran with launcher failures; V4 fixes and goes beyond checks in a new workflow that awaits an approved push."
+    },
+    {
+      "id": 26,
+      "requirement": "Dashboard and WebSocket updates",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Chromium browser and live coordinator API/event checks."
+    },
+    {
+      "id": 27,
+      "requirement": "Resource limits and health",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Disk checks, provider availability and scheduler concurrency admission."
+    },
+    {
+      "id": 28,
+      "requirement": "Installable package and launcher",
+      "implementation": "IMPLEMENTED",
+      "verification": "PASSED",
+      "evidence": "Wheel startup and packaged asset verified on macOS. Windows V4 stays separately blocked."
+    }
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "purpose": "Initial",
+      "passed": 53,
+      "failed": 0,
+      "skipped": 10,
+      "warnings": 5,
+      "seconds": 30.97,
+      "smoke_passed": 15,
+      "smoke_seconds": 1.611,
+      "test_log": "run-1-pytest.log",
+      "smoke_log": "run-1-smoke.log"
+    },
+    {
+      "run": 2,
+      "purpose": "Independent repeat",
+      "passed": 53,
+      "failed": 0,
+      "skipped": 10,
+      "warnings": 5,
+      "seconds": 29.02,
+      "smoke_passed": 15,
+      "smoke_seconds": 1.524,
+      "test_log": "run-2-pytest.log",
+      "smoke_log": "run-2-smoke.log"
+    },
+    {
+      "run": 3,
+      "purpose": "Persistence and restart",
+      "passed": 53,
+      "failed": 0,
+      "skipped": 10,
+      "warnings": 5,
+      "seconds": 29.6,
+      "smoke_passed": 15,
+      "smoke_seconds": 1.554,
+      "test_log": "run-3-pytest.log",
+      "smoke_log": "run-3-smoke.log"
+    },
+    {
+      "run": 4,
+      "purpose": "Failure and recovery",
+      "passed": 53,
+      "failed": 0,
+      "skipped": 10,
+      "warnings": 5,
+      "seconds": 29.51,
+      "smoke_passed": 15,
+      "smoke_seconds": 1.528,
+      "test_log": "run-4-pytest.log",
+      "smoke_log": "run-4-smoke.log"
+    },
+    {
+      "run": 5,
+      "purpose": "Final regression",
+      "passed": 53,
+      "failed": 0,
+      "skipped": 10,
+      "warnings": 5,
+      "seconds": 29.78,
+      "smoke_passed": 15,
+      "smoke_seconds": 1.537,
+      "test_log": "run-5-pytest.log",
+      "smoke_log": "run-5-smoke.log"
+    }
+  ],
+  "live_provider_tests": {
+    "Codex": "PASSED",
+    "Ollama": "PASSED",
+    "Gemini": "BLOCKED"
+  },
+  "external_blockers": [
+    "V4 GitHub Actions run on Windows",
+    "Live Gemini CLI credentials and model",
+    "Approved authenticated disposable GitHub repository"
+  ]
+}

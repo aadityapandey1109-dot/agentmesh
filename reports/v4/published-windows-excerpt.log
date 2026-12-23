@@ -1,0 +1,8 @@
+___________________ test_launcher_detects_running_instance ____________________
+    def test_launcher_detects_running_instance(mesh):
+E        +  where 1 = CompletedProcess(args=['powershell.exe', '-NoProfile', '-File', 'D:\\a\\agentmesh\\agentmesh\\scripts\\start-agentmesh...lifiedErrorId : Create the project virtual environment and install the package first. See INSTALLATION.m \n   d.\n \n").returncode
+____________________ test_launcher_explains_older_instance ____________________
+    def test_launcher_explains_older_instance():
+E           assert 'older or incompatible AgentMesh server' in 'Create the project virtual environment and install the package first. See INSTALLATION.md.\nAt D:\\a\\agentmesh\\agen...alifiedErrorId : Create the project virtual environment and install the package first. See INSTALLATION.m \n   d.\n \n'
+E            +  where 'Create the project virtual environment and install the package first. See INSTALLATION.md.\nAt D:\\a\\agentmesh\\agen...alifiedErrorId : Create the project virtual environment and install the package first. See INSTALLATION.m \n   d.\n \n' = CompletedProcess(args=['powershell.exe', '-NoProfile', '-File', 'D:\\a\\agentmesh\\agentmesh\\scripts\\start-agentmesh...lifiedErrorId : Create the project virtual environment and install the package first. See INSTALLATION.m \n   d.\n \n").stderr
+2 failed, 41 passed, 4 skipped, 5 warnings in 58.83s
