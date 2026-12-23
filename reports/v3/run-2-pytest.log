@@ -1,0 +1,10 @@
+.......sss..s.......ss...................s.....                          [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_integration_delivery.py:150: Set AGENTMESH_VITE_CLI to an existing Vite CLI for this test
+SKIPPED [1] tests/test_integration_delivery.py:174: Existing calculator not available
+SKIPPED [1] tests/test_integration_delivery.py:207: Live Codex run is opt-in
+SKIPPED [1] tests/test_provider_results.py:15: Windows command wrapper
+SKIPPED [1] tests/test_scheduler.py:142: Windows PowerShell required
+SKIPPED [1] tests/test_scheduler.py:153: Windows PowerShell required
+SKIPPED [1] tests/test_v3_workflow.py:132: Live Ollama run is opt-in
+40 passed, 7 skipped, 5 warnings in 26.83s

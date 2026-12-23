@@ -1,0 +1,12 @@
+# Security review
+
+| Boundary | Controls and checks | Residual risk |
+| --- | --- | --- |
+| Coordinator authorization | Bearer token and project-scoped WebSocket auth. Managed startup requires loopback. External worker client accepts loopback HTTP only, bypasses proxies, and refuses redirects. | The token is a single local trust boundary, with no organization roles or multi-device access. |
+| Command creation | Adapters take argument arrays. Gemini uses sandboxed edit mode, generic execution is an operator-supplied executable, and local Ollama only submits validated file replacements. Child commands do not inherit the coordinator token. | Installed generic and provider CLIs and project scripts still run with their configured permissions. Worktrees alone are not a process sandbox. |
+| Paths and output | Ollama validates every edit before writing, blocks hidden and sensitive paths, symlinks, devices and overlapping names. Replacements use temporary files in the worktree directory. Context reads tracked blobs rather than following working-tree paths. No archive ingestion exists in this path. | Untrusted filesystem hooks, external changes and all credential formats are not fully mediated. |
+| Prompt and context | Repository contents enter the prompt as reference data. Selected tracked text and approved direct summaries are bounded and filtered. Raw provider stderr is not persisted as handoff evidence. | Prompt instructions are not enforcement for a CLI that can run commands. Heuristic scans can miss credentials. |
+| Git and delivery | Review refers to the current attempt and exact checkpoint. Integration protects the original checkout, validates the source/base, and checks conflicts. Delivery confirmation and history are exercised with a disposable bare remote. | Host changes concurrent with application and external repository environments remain trusted-operating-context concerns. |
+| Recovery | Versioned continuation, validated source branch/commit/base, preserved failed worktrees, separate application recovery checkout and pre-migration SQLite backups. | Uncommitted data from a hard child crash may require manual inspection. Windows process-tree behavior requires CI evidence. |
+
+This is a code and behavior audit with defensive regression coverage. It does not establish a complete sandbox, an independent penetration test or an exhaustive dependency vulnerability audit.

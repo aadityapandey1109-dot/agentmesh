@@ -1,0 +1,377 @@
+{
+  "audit_date": "2026-12-24",
+  "implementation_commit": "6cd2227e0498c1ecf26d29ff7343bb945fa0c70c",
+  "branch": "agentmesh_combined",
+  "release_decision": "BUILDABLE WITH BLOCKERS",
+  "total_requirements": 33,
+  "status_counts": {
+    "VERIFIED": 17,
+    "PARTIAL": 8,
+    "MOCKED": 1,
+    "MISSING": 3,
+    "BROKEN": 0,
+    "BLOCKED": 4
+  },
+  "audit_verification_coverage": {
+    "numerator": 27,
+    "denominator": 33,
+    "percentage": 81.82,
+    "definition": "At least one scoped runtime or behavioral check ran, including partial or mocked coverage."
+  },
+  "product_acceptance_criteria_met": {
+    "numerator": 17,
+    "denominator": 33,
+    "percentage": 51.52,
+    "definition": "Only VERIFIED acceptance criteria in this report. Unmet, partial, mocked and blocked items contribute zero."
+  },
+  "requirements": [
+    {
+      "id": "01",
+      "priority": "P0",
+      "requirement": "Launch on macOS and reach the authenticated dashboard",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Coordinator subprocess and Chromium browser smoke."
+    },
+    {
+      "id": "02",
+      "priority": "P0",
+      "requirement": "Current Windows runtime and clean startup",
+      "status": "BLOCKED",
+      "exercised": false,
+      "evidence": "PowerShell checks and CI workflow prepared. No Windows host or completed Windows CI run."
+    },
+    {
+      "id": "03",
+      "priority": "P0",
+      "requirement": "Register and inspect a project without modifying it",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Inventory API and browser control exercise the Git branch, tracked languages and fixtures."
+    },
+    {
+      "id": "04",
+      "priority": "P0",
+      "requirement": "Preserve existing tasks and prevent duplicate assignment",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "V1 concurrency and lifecycle acceptance suite, rerun in V3."
+    },
+    {
+      "id": "05",
+      "priority": "P0",
+      "requirement": "Persist and recover coordinator state across restart",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "SQLite migration, task state, pre-apply restoration and continuation reopen tests."
+    },
+    {
+      "id": "06",
+      "priority": "P0",
+      "requirement": "Review the exact completed execution and checkpoint",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Current attempt tests and review checkpoint match on the apply path."
+    },
+    {
+      "id": "07",
+      "priority": "P0",
+      "requirement": "Apply approved Git changes and retain a pre-apply recovery snapshot",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Integration, conflict, rollback and concurrent worktree acceptance cases."
+    },
+    {
+      "id": "08",
+      "priority": "P0",
+      "requirement": "Bound credential paths and authenticate local APIs",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Authenticated REST/WebSocket, no remote worker URI, scoped context and child environment tests."
+    },
+    {
+      "id": "09",
+      "priority": "P0",
+      "requirement": "Verify all execution backends under OS sandbox and dependency security review",
+      "status": "PARTIAL",
+      "exercised": true,
+      "evidence": "Local guards and editing checks pass. Project and generic commands remain trusted, with no independent threat or dependency scan."
+    },
+    {
+      "id": "10",
+      "priority": "P0",
+      "requirement": "Exercise authenticated AgentMesh delivery against GitHub",
+      "status": "BLOCKED",
+      "exercised": true,
+      "evidence": "Bare remote fixture verifies delivery and explicit confirmation. No authorized disposable GitHub application delivery fixture."
+    },
+    {
+      "id": "11",
+      "priority": "P0",
+      "requirement": "Record confirmed Git delivery with durable history",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Local commit/push acceptance tests show history only after successful operations."
+    },
+    {
+      "id": "12",
+      "priority": "P1",
+      "requirement": "Run a real Codex worker and review its output",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Separate live calculator test passed on the tested implementation."
+    },
+    {
+      "id": "13",
+      "priority": "P1",
+      "requirement": "Run a real Gemini coding worker",
+      "status": "BLOCKED",
+      "exercised": true,
+      "evidence": "Sandboxed adapter and JSON contract checked. Gemini executable and headless credentials unavailable."
+    },
+    {
+      "id": "14",
+      "priority": "P1",
+      "requirement": "Run a real local Ollama worker through checkpoint generation",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Installed qwen2.5:3b model wrote marker.txt in a disposable project on the tested implementation."
+    },
+    {
+      "id": "15",
+      "priority": "P1",
+      "requirement": "Accept an operator-configured generic CLI safely",
+      "status": "PARTIAL",
+      "exercised": false,
+      "evidence": "Fixed executable and stdin contract implemented. A separate live compatible generic CLI was not configured."
+    },
+    {
+      "id": "16",
+      "priority": "P1",
+      "requirement": "Execute parallel deterministic simulations in isolated worktrees",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Two independent tasks overlap via a barrier, using different worktrees."
+    },
+    {
+      "id": "17",
+      "priority": "P1",
+      "requirement": "Complete a manual contribution from the dashboard",
+      "status": "PARTIAL",
+      "exercised": true,
+      "evidence": "Manual registration, leases and checkpoint APIs work. Dashboard submission remains incomplete."
+    },
+    {
+      "id": "18",
+      "priority": "P1",
+      "requirement": "Plan a full stack request and gate verification on applied prerequisites",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Dashboard plan preview and API test for approval, prerequisite application, commit and dependency release."
+    },
+    {
+      "id": "19",
+      "priority": "P1",
+      "requirement": "Compose a scoped and inspectable context record per attempt",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Bounded tracked blob retrieval, checkpoint summaries, and durable read API exercised with a disposable repository."
+    },
+    {
+      "id": "20",
+      "priority": "P1",
+      "requirement": "Project-wide persistent decisions and context search",
+      "status": "PARTIAL",
+      "exercised": true,
+      "evidence": "Attempt evidence and approved related summaries persist. No editable decision knowledge base, vector search or ContextForge runtime."
+    },
+    {
+      "id": "21",
+      "priority": "P1",
+      "requirement": "Resume a failed execution through a verified snapshot",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Failure, confirmed resume, duplicate prevention, moved-base rejection and preservation of both worktrees pass."
+    },
+    {
+      "id": "22",
+      "priority": "P1",
+      "requirement": "Gate automatic fallback on explicit provider authorization",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Fixture tests show an empty allowlist prevents switching and an eligible allowed alternate receives a verified continuation."
+    },
+    {
+      "id": "23",
+      "priority": "P1",
+      "requirement": "Exercise live external provider quota/outage fallback",
+      "status": "MOCKED",
+      "exercised": true,
+      "evidence": "Normalized classifications and fallback are exercised with fixture failures. No live provider outage was induced."
+    },
+    {
+      "id": "24",
+      "priority": "P1",
+      "requirement": "Show provider availability and worker lifecycle",
+      "status": "PARTIAL",
+      "exercised": true,
+      "evidence": "Provider health shows configuration and availability. Per-worker model, language/category profile and richer health history remain."
+    },
+    {
+      "id": "25",
+      "priority": "P1",
+      "requirement": "Show resource measurements and guard dispatch",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Resource API, live browser control and disk admission warnings. Optional psutil exposes RAM."
+    },
+    {
+      "id": "26",
+      "priority": "P1",
+      "requirement": "Measure and display provider usage and cost",
+      "status": "PARTIAL",
+      "exercised": true,
+      "evidence": "Real usage is preserved when provided. Prices, attribution and per-provider cost dashboard remain."
+    },
+    {
+      "id": "27",
+      "priority": "P1",
+      "requirement": "Review, reject, and request additional work with selective acceptance",
+      "status": "PARTIAL",
+      "exercised": true,
+      "evidence": "Exact checkpoint approval/rejection is verified. Selective patch application and threaded review remain."
+    },
+    {
+      "id": "28",
+      "priority": "P2",
+      "requirement": "Verify Chromium dashboard controls and local static preview",
+      "status": "VERIFIED",
+      "exercised": true,
+      "evidence": "Five live Chromium suites exercised the planner, inspection, resource panel and static preview."
+    },
+    {
+      "id": "29",
+      "priority": "P2",
+      "requirement": "Verify Vite project startup and termination",
+      "status": "BLOCKED",
+      "exercised": false,
+      "evidence": "Optional Vite fixture was not configured; static preview and process checks were separate."
+    },
+    {
+      "id": "30",
+      "priority": "P2",
+      "requirement": "Searchable execution history and advanced dependency UI",
+      "status": "PARTIAL",
+      "exercised": true,
+      "evidence": "Event/result history and task prerequisites are available. No cross-attempt search or graph editor."
+    },
+    {
+      "id": "31",
+      "priority": "P2",
+      "requirement": "Prepare PRs/releases and display GitHub CI in the dashboard",
+      "status": "MISSING",
+      "exercised": false,
+      "evidence": "No in-app PR or release submission/draft workflow or CI status dashboard."
+    },
+    {
+      "id": "32",
+      "priority": "P2",
+      "requirement": "Configuration import/export and backup restore UX",
+      "status": "MISSING",
+      "exercised": false,
+      "evidence": "Automatic DB backups exist, but there is no import/export or database recovery UI."
+    },
+    {
+      "id": "33",
+      "priority": "P3",
+      "requirement": "Remote distributed workers, node identity and networking",
+      "status": "MISSING",
+      "exercised": false,
+      "evidence": "Deferred by the local-first release scope."
+    }
+  ],
+  "five_independent_runs": [
+    {
+      "run": 1,
+      "label": "Initial",
+      "passed": 40,
+      "failed": 0,
+      "skipped": 7,
+      "duration_seconds": 25.59,
+      "smoke_passed": 15,
+      "smoke_seconds": 1.703,
+      "pytest_log": "run-1-pytest.log",
+      "smoke_log": "run-1-smoke.log"
+    },
+    {
+      "run": 2,
+      "label": "Independent repeat",
+      "passed": 40,
+      "failed": 0,
+      "skipped": 7,
+      "duration_seconds": 26.83,
+      "smoke_passed": 15,
+      "smoke_seconds": 1.558,
+      "pytest_log": "run-2-pytest.log",
+      "smoke_log": "run-2-smoke.log"
+    },
+    {
+      "run": 3,
+      "label": "Persistence and restart",
+      "passed": 40,
+      "failed": 0,
+      "skipped": 7,
+      "duration_seconds": 27.29,
+      "smoke_passed": 15,
+      "smoke_seconds": 1.522,
+      "pytest_log": "run-3-pytest.log",
+      "smoke_log": "run-3-smoke.log"
+    },
+    {
+      "run": 4,
+      "label": "Failure and recovery",
+      "passed": 40,
+      "failed": 0,
+      "skipped": 7,
+      "duration_seconds": 25.82,
+      "smoke_passed": 15,
+      "smoke_seconds": 1.563,
+      "pytest_log": "run-4-pytest.log",
+      "smoke_log": "run-4-smoke.log"
+    },
+    {
+      "run": 5,
+      "label": "Final regression",
+      "passed": 40,
+      "failed": 0,
+      "skipped": 7,
+      "duration_seconds": 25.7,
+      "smoke_passed": 15,
+      "smoke_seconds": 1.519,
+      "pytest_log": "run-5-pytest.log",
+      "smoke_log": "run-5-smoke.log"
+    }
+  ],
+  "live_provider_checks": {
+    "Codex": {
+      "status": "VERIFIED",
+      "passed": 1,
+      "log": "live-codex.log"
+    },
+    "Ollama": {
+      "status": "VERIFIED",
+      "passed": 1,
+      "log": "live-ollama-final.log"
+    }
+  },
+  "blocked_environments": [
+    "Windows/PowerShell CI",
+    "Vite fixture",
+    "Gemini CLI and headless credentials",
+    "external GitHub delivery from AgentMesh"
+  ],
+  "publication": {
+    "status": "BLOCKED",
+    "reason": "Git HTTPS credentials missing; GitHub connector automatic review required separate explicit approval it recognizes."
+  }
+}

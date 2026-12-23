@@ -2,7 +2,11 @@
 
 AgentMesh is a local-first, single-machine coordinator for authorized coding workers. It provides a browser dashboard and authenticated HTTP API for planning work, assigning local workers, reviewing isolated changes, applying approved changes to a project, testing and previewing that project, and delivering explicit Git commits or pushes.
 
-The current API reports version **2.4**. SQLite schema **v5** includes task priorities. The default service address is `http://127.0.0.1:8000`.
+The current API reports version **2.5**. SQLite schema **v6** adds execution context, handoff records and delivery history. The default service address is `http://127.0.0.1:8000`.
+
+## Current checkpoint
+
+Start with the [V3 build report](reports/v3/FINAL_REPORT.md), [what remains](reports/v3/REQUIREMENTS_GAP_MATRIX.md), and [verification results](reports/v3/TEST_RESULTS.md). The [progress chart](reports/v3/PROGRESS_CHART.html) separates requirements audited from acceptance criteria met.
 
 ## What it does
 
@@ -16,7 +20,7 @@ The current API reports version **2.4**. SQLite schema **v5** includes task prio
 
 ### Workers and scheduling
 
-- Use the deterministic `simulated` provider for a local demo, `manual` workers for an external operator using the API, or local `codex`, `claude`, and `antigravity` CLI adapters.
+- Use the deterministic `simulated` provider for a local demo, `manual` workers for an external operator, or configured Codex, Claude Code, Antigravity, Gemini CLI, Ollama, and generic CLI workers.
 - Workers declare capabilities. Assignment checks that a worker has every capability required by the task.
 - Assign a task manually or use **Auto assign**. Automatic assignment picks the highest priority ready task that has a compatible online, idle worker.
 - The coordinator scheduler starts assigned local workers. Leases, heartbeats, retries, worker online/offline state, concurrency checks, cancellation, and recovery are persisted or reconciled through SQLite.
@@ -40,7 +44,7 @@ The current API reports version **2.4**. SQLite schema **v5** includes task prio
 ### Persistence and live updates
 
 - SQLite stores projects, tasks, workers, leases, events, checkpoints, integration/review state, verification results, and restoration records.
-- Database upgrades create a backup beside the database before migration. Schema v5 adds task priority and an index for priority-based selection.
+- Database upgrades create a backup beside the database before migration. The context and handoff view shows the last captured context, its source commit, and the continuation snapshot when one exists.
 - Project-scoped WebSocket updates complement the durable HTTP event log. API writes require the coordinator bearer token.
 
 ## Requirements
@@ -94,6 +98,19 @@ export AGENTMESH_WORKTREES="$PWD/.agentmesh/worktrees"
 ```
 
 For isolation, choose a worktree directory outside the registered project repository. SQLite migration backups are kept next to the database.
+
+### Provider setup and resource limits
+
+| Setting | Use |
+| --- | --- |
+| `AGENTMESH_OLLAMA_MODEL` | Select an installed local Ollama model, for example `qwen2.5:3b`. The local service must be running on port 11434. |
+| `AGENTMESH_GEMINI_MODEL` | Optional model selection for the installed Gemini CLI. Configure its official headless authentication and sandbox first. |
+| `AGENTMESH_GENERIC_EXECUTABLE` | Absolute path to a trusted executable that accepts a task on stdin and writes changes in its current worktree. Use a native executable on Windows. |
+| `AGENTMESH_AUTO_HANDOFF_PROVIDERS` | Optional comma-separated list of alternate providers approved for automatic handoff. Leave unset to confirm the replacement manually. |
+| `AGENTMESH_MAX_WORKERS` | Coordinator scheduler concurrency limit. Defaults to 4. |
+| `AGENTMESH_MIN_FREE_DISK_MB`, `AGENTMESH_MIN_FREE_MEMORY_MB` | Optional scheduler admission limits. Disk defaults to 256 MiB and memory defaults off. Install `.[monitoring]` to enable RAM measurements. |
+
+**Provider health** shows availability or configuration problems. **Inspect project** shows tracked languages, manifests and Git status. **Plan a request** previews service, UI and verification tasks for a full stack request. Commit both applied prerequisite changes before assigning the verification task.
 
 ## First task
 
@@ -201,7 +218,8 @@ In the local macOS verification for this branch, five separate full-suite runs e
 - [Troubleshooting](TROUBLESHOOTING.md) · [Roadmap](docs/ROADMAP.md)
 - [Upstream audit](reports/audit/UPSTREAM_AUDIT.md) · [Security review](reports/audit/SECURITY_REVIEW.md) · [Edge-case matrix](reports/audit/EDGE_CASE_MATRIX.md)
 - [Final build report](reports/FINAL_REPORT.md)
-- [V1 completion audit](reports/v2/BASELINE_AUDIT.md) · [Requirements and gaps](reports/v2/REQUIREMENTS_GAP_MATRIX.md) · [Current test results](reports/v2/TEST_RESULTS.md)
+- [Earlier V1 completion audit](reports/v2/BASELINE_AUDIT.md) · [Earlier V1 test results](reports/v2/TEST_RESULTS.md)
+- [V3 integration architecture](reports/v3/INTEGRATION_ARCHITECTURE.md) · [Upstream audit](reports/v3/UPSTREAM_REPOSITORY_AUDIT.md) · [Release readiness](reports/v3/RELEASE_READINESS.md)
 - [Apache 2.0 license](LICENSE)
 
 Upstream projects were audited for design and license compatibility; no upstream source was copied into AgentMesh. Multica's additional custom license terms were a reason not to reuse its code. Go, npm, and pnpm were unavailable in the audit environment, so upstream Go/Node builds were not run. Windows runtime validation, dependency vulnerability scanning, and penetration testing remain outside the local verification scope.

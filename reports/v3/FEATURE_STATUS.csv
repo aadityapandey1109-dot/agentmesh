@@ -1,0 +1,34 @@
+id,priority,requirement,status,exercised,evidence
+01,P0,Launch on macOS and reach the authenticated dashboard,VERIFIED,True,Coordinator subprocess and Chromium browser smoke.
+02,P0,Current Windows runtime and clean startup,BLOCKED,False,PowerShell checks and CI workflow prepared. No Windows host or completed Windows CI run.
+03,P0,Register and inspect a project without modifying it,VERIFIED,True,"Inventory API and browser control exercise the Git branch, tracked languages and fixtures."
+04,P0,Preserve existing tasks and prevent duplicate assignment,VERIFIED,True,"V1 concurrency and lifecycle acceptance suite, rerun in V3."
+05,P0,Persist and recover coordinator state across restart,VERIFIED,True,"SQLite migration, task state, pre-apply restoration and continuation reopen tests."
+06,P0,Review the exact completed execution and checkpoint,VERIFIED,True,Current attempt tests and review checkpoint match on the apply path.
+07,P0,Apply approved Git changes and retain a pre-apply recovery snapshot,VERIFIED,True,"Integration, conflict, rollback and concurrent worktree acceptance cases."
+08,P0,Bound credential paths and authenticate local APIs,VERIFIED,True,"Authenticated REST/WebSocket, no remote worker URI, scoped context and child environment tests."
+09,P0,Verify all execution backends under OS sandbox and dependency security review,PARTIAL,True,"Local guards and editing checks pass. Project and generic commands remain trusted, with no independent threat or dependency scan."
+10,P0,Exercise authenticated AgentMesh delivery against GitHub,BLOCKED,True,Bare remote fixture verifies delivery and explicit confirmation. No authorized disposable GitHub application delivery fixture.
+11,P0,Record confirmed Git delivery with durable history,VERIFIED,True,Local commit/push acceptance tests show history only after successful operations.
+12,P1,Run a real Codex worker and review its output,VERIFIED,True,Separate live calculator test passed on the tested implementation.
+13,P1,Run a real Gemini coding worker,BLOCKED,True,Sandboxed adapter and JSON contract checked. Gemini executable and headless credentials unavailable.
+14,P1,Run a real local Ollama worker through checkpoint generation,VERIFIED,True,Installed qwen2.5:3b model wrote marker.txt in a disposable project on the tested implementation.
+15,P1,Accept an operator-configured generic CLI safely,PARTIAL,False,Fixed executable and stdin contract implemented. A separate live compatible generic CLI was not configured.
+16,P1,Execute parallel deterministic simulations in isolated worktrees,VERIFIED,True,"Two independent tasks overlap via a barrier, using different worktrees."
+17,P1,Complete a manual contribution from the dashboard,PARTIAL,True,"Manual registration, leases and checkpoint APIs work. Dashboard submission remains incomplete."
+18,P1,Plan a full stack request and gate verification on applied prerequisites,VERIFIED,True,"Dashboard plan preview and API test for approval, prerequisite application, commit and dependency release."
+19,P1,Compose a scoped and inspectable context record per attempt,VERIFIED,True,"Bounded tracked blob retrieval, checkpoint summaries, and durable read API exercised with a disposable repository."
+20,P1,Project-wide persistent decisions and context search,PARTIAL,True,"Attempt evidence and approved related summaries persist. No editable decision knowledge base, vector search or ContextForge runtime."
+21,P1,Resume a failed execution through a verified snapshot,VERIFIED,True,"Failure, confirmed resume, duplicate prevention, moved-base rejection and preservation of both worktrees pass."
+22,P1,Gate automatic fallback on explicit provider authorization,VERIFIED,True,Fixture tests show an empty allowlist prevents switching and an eligible allowed alternate receives a verified continuation.
+23,P1,Exercise live external provider quota/outage fallback,MOCKED,True,Normalized classifications and fallback are exercised with fixture failures. No live provider outage was induced.
+24,P1,Show provider availability and worker lifecycle,PARTIAL,True,"Provider health shows configuration and availability. Per-worker model, language/category profile and richer health history remain."
+25,P1,Show resource measurements and guard dispatch,VERIFIED,True,"Resource API, live browser control and disk admission warnings. Optional psutil exposes RAM."
+26,P1,Measure and display provider usage and cost,PARTIAL,True,"Real usage is preserved when provided. Prices, attribution and per-provider cost dashboard remain."
+27,P1,"Review, reject, and request additional work with selective acceptance",PARTIAL,True,Exact checkpoint approval/rejection is verified. Selective patch application and threaded review remain.
+28,P2,Verify Chromium dashboard controls and local static preview,VERIFIED,True,"Five live Chromium suites exercised the planner, inspection, resource panel and static preview."
+29,P2,Verify Vite project startup and termination,BLOCKED,False,Optional Vite fixture was not configured; static preview and process checks were separate.
+30,P2,Searchable execution history and advanced dependency UI,PARTIAL,True,Event/result history and task prerequisites are available. No cross-attempt search or graph editor.
+31,P2,Prepare PRs/releases and display GitHub CI in the dashboard,MISSING,False,No in-app PR or release submission/draft workflow or CI status dashboard.
+32,P2,Configuration import/export and backup restore UX,MISSING,False,"Automatic DB backups exist, but there is no import/export or database recovery UI."
+33,P3,"Remote distributed workers, node identity and networking",MISSING,False,Deferred by the local-first release scope.

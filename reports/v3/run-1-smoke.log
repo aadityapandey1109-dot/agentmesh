@@ -1,0 +1,20 @@
+test_capability_filter (__main__.StoreSmoke.test_capability_filter) ... ok
+test_checkpoint_integrity_and_expired_lease_reassignment (__main__.StoreSmoke.test_checkpoint_integrity_and_expired_lease_reassignment) ... ok
+test_checkpoint_rejects_common_secrets_and_env_paths (__main__.StoreSmoke.test_checkpoint_rejects_common_secrets_and_env_paths) ... ok
+test_commit_checkpoint_and_restore_into_separate_worktree (__main__.StoreSmoke.test_commit_checkpoint_and_restore_into_separate_worktree) ... ok
+test_concurrent_workers_never_share_one_claim (__main__.StoreSmoke.test_concurrent_workers_never_share_one_claim) ... ok
+test_cycle_rolls_back_plan (__main__.StoreSmoke.test_cycle_rolls_back_plan) ... ok
+test_dependencies_and_stale_lease (__main__.StoreSmoke.test_dependencies_and_stale_lease) ... ok
+test_heartbeat_extends_only_current_lease (__main__.StoreSmoke.test_heartbeat_extends_only_current_lease) ... ok
+test_provider_commands_use_documented_bounded_modes (__main__.StoreSmoke.test_provider_commands_use_documented_bounded_modes) ... ok
+test_provider_process_cancels_on_lease_loss (__main__.StoreSmoke.test_provider_process_cancels_on_lease_loss) ... ok
+test_provider_process_is_bounded_and_collects_output (__main__.StoreSmoke.test_provider_process_is_bounded_and_collects_output) ... ok
+test_rejected_review_releases_task_for_retry (__main__.StoreSmoke.test_rejected_review_releases_task_for_retry) ... ok
+test_schema_migration_adds_acceptance (__main__.StoreSmoke.test_schema_migration_adds_acceptance) ... ok
+test_simulated_provider_is_deterministic_and_local (__main__.StoreSmoke.test_simulated_provider_is_deterministic_and_local) ... ok
+test_worktree_checkpoint_is_recoverable_and_cleanup_preserves_dirty (__main__.StoreSmoke.test_worktree_checkpoint_is_recoverable_and_cleanup_preserves_dirty) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 1.703s
+
+OK
