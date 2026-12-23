@@ -21,8 +21,13 @@ AgentMesh is designed to let independently authenticated AI coding agents coordi
 
 The first target is **Codex and Google Antigravity on one Mac**, with a localhost dashboard. Multi-device networking, other AI providers and local models are deliberately out of scope for this MVP.
 
+## Implementation master prompt
+
+The complete [AgentMesh V2 implementation, integration and testing master prompt](docs/IMPLEMENTATION_MASTER_PROMPT.md) is available for engineering agents and contributors. It documents source recovery, provider integrations, scheduling, checkpoints, collaboration, security, acceptance tests and a broader multi-device roadmap. Its extended Claude Code and four-laptop targets are future scope beyond the initial Codex + Antigravity localhost MVP; the document is a specification, not evidence of a working release.
+
 ## Contents
 
+- [Implementation master prompt](#implementation-master-prompt)
 - [Why AgentMesh?](#why-agentmesh)
 - [Architecture](#architecture)
 - [How agents collaborate](#how-agents-collaborate)
