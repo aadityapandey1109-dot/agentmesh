@@ -14,5 +14,7 @@ One earlier run exposed an immediate foreign-key failure on forward dependency i
 
 ## Blocked checks
 
-`python3 -m pytest -q` could not start because pytest is not installed. FastAPI, uvicorn and httpx are also unavailable, so API integration, browser, frontend, provider, network and full end-to-end tests have not run. An attempted GitHub clone failed with DNS resolution error; no dependencies were installed. No live provider, cross-device, recovery-after-process-crash or security penetration test has been performed.
+`python3 -m pytest -q` could not start because pytest is not installed. FastAPI, uvicorn and httpx are also unavailable, so API integration, browser, frontend, network and full end-to-end tests have not run. An attempted GitHub clone failed with DNS resolution error; no dependencies were installed.
+
+Provider discovery on 2026-12-23 found Codex CLI `0.178.0-alpha.5` signed in through ChatGPT, Claude Code `2.1.346` installed but not signed in, and no Antigravity CLI. A bounded Codex task was attempted in a disposable Git branch. The CLI failed before the model turn while initializing its local app-server under host permission restrictions. It created no files; the disposable repository remained unchanged. No provider task completed and no provider execution is verified. No cross-device, coordinator-crash recovery or security penetration test has been performed.
 

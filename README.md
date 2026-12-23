@@ -23,5 +23,5 @@ There is no project wizard yet. Create a project, register a worker, and add a t
 
 ## Status
 
-See [SOURCE_AUDIT.md](SOURCE_AUDIT.md), [BASELINE_TEST_REPORT.md](BASELINE_TEST_REPORT.md), [TESTING.md](TESTING.md), and [PROVIDER_COMPATIBILITY.md](PROVIDER_COMPATIBILITY.md). No provider has been run from this checkout.
+See [SOURCE_AUDIT.md](SOURCE_AUDIT.md), [BASELINE_TEST_REPORT.md](BASELINE_TEST_REPORT.md), [TESTING.md](TESTING.md), and [PROVIDER_COMPATIBILITY.md](PROVIDER_COMPATIBILITY.md). The live Codex smoke attempt was blocked before a model turn by host permissions; no provider task has completed.
 
