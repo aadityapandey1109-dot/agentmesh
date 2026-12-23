@@ -10,6 +10,8 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
 
 import pytest
 
@@ -145,3 +147,29 @@ def test_launcher_detects_running_instance(mesh):
     assert result.returncode == 0
     assert "already running" in result.stdout
     assert request("/health")["scheduler"] == "running"
+
+
+@pytest.mark.skipif(not shutil.which("powershell.exe"), reason="Windows PowerShell required")
+def test_launcher_explains_older_instance():
+    class LegacyHealth(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"status":"ok"}')
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), LegacyHealth)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        script = Path(__file__).resolve().parent.parent / "scripts" / "start-agentmesh.ps1"
+        result = subprocess.run(["powershell.exe", "-NoProfile", "-File", str(script),
+                                 "-Port", str(server.server_port)], capture_output=True, text=True, timeout=15)
+        assert result.returncode != 0
+        assert "older or incompatible AgentMesh server" in result.stderr
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

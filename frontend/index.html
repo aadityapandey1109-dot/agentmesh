@@ -9,9 +9,9 @@
 <section class="grid"><article class="card wide"><h2>Tasks <span id="taskCount" class="pill">0</span></h2><div id="tasks" class="empty">Connect to a project to view tasks.</div></article><article class="card"><h2>Workers</h2><div id="workers" class="empty">No project selected.</div><button id="addWorker" class="secondary">Register worker</button></article><article class="card"><h2>Checkpoints</h2><div id="checkpoints" class="empty">No checkpoints yet.</div></article><article class="card"><h2>Restorations</h2><div id="restorations" class="empty">No restorations.</div></article><article class="card"><h2>Live activity</h2><div id="events" class="feed empty">Events appear here after connecting.</div></article></section></main>
 <div id="modal" class="modal"><div class="dialog"><div style="display:flex;justify-content:space-between"><h2 id="modalTitle">Create</h2><button class="secondary" id="closeModal">Close</button></div><div id="modalBody"></div><div class="actions"><button id="saveModal">Save</button></div></div></div>
 <script>
-const $=s=>document.querySelector(s), state={token:sessionStorage.getItem('agentmesh-token')||'',project:'',socket:null,projects:[]};$('#token').value=state.token;
+const $=s=>document.querySelector(s), state={token:sessionStorage.getItem('agentmesh-token')||'',project:'',socket:null,projects:[],compatible:false};$('#token').value=state.token;
 function note(text,error=false){$('#notice').innerHTML=text?`<div class="notice" style="${error?'color:#ffb0b8':''}">${escapeHtml(text)}</div>`:''}function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function api(path,options={}){const r=await fetch(path,{...options,headers:{Authorization:`Bearer ${state.token}`,'Content-Type':'application/json',...(options.headers||{})}});if(!r.ok)throw Error((await r.text()).slice(0,700));return r.status===204?null:r.json()}
+async function api(path,options={}){if(!state.compatible)throw Error('Restart the coordinator to use the current dashboard.');const r=await fetch(path,{...options,headers:{Authorization:`Bearer ${state.token}`,'Content-Type':'application/json',...(options.headers||{})}});if(!r.ok)throw Error((await r.text()).slice(0,700));return r.status===204?null:r.json()}
 function modal(title,html,save){$('#modalTitle').textContent=title;$('#modalBody').innerHTML=html;$('#modal').classList.add('open');$('#saveModal').onclick=async()=>{const button=$('#saveModal');button.disabled=true;try{await save();$('#modal').classList.remove('open');await refresh()}catch(e){note(e.message,true);let el=$('#modalError');if(!el){el=document.createElement('p');el.id='modalError';$('#modalBody').append(el)}el.textContent=e.message}finally{button.disabled=false}}}$('#closeModal').onclick=()=>$('#modal').classList.remove('open');
 async function loadProjects(){const d=await api('/api/projects');state.projects=d.projects;$('#project').innerHTML='<option value="">Choose a project</option>'+d.projects.map(p=>`<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');if(state.project)$('#project').value=state.project}
 function connectSocket(){
@@ -54,7 +54,24 @@ function addWorker(){modal('Register worker','<label>Name<input id="wname" value
 function assignTask(taskId){modal('Assign task','<label>Worker<select id="workerChoice"></select></label>',async()=>{await api(`/api/projects/${state.project}/assign`,{method:'POST',body:JSON.stringify({task_id:taskId,worker_id:$('#workerChoice').value})})});api(`/api/projects/${state.project}/workers`).then(d=>$('#workerChoice').innerHTML=d.workers.filter(w=>w.status==='idle').map(w=>`<option value="${w.id}">${escapeHtml(w.name)}</option>`).join('')).catch(e=>note(e.message,true))}
 function editTask(t){modal('Edit task',`<label>Title<input id="etitle" value="${escapeHtml(t.title)}"></label><label>Description<textarea id="edesc">${escapeHtml(t.description)}</textarea></label><label>Acceptance criteria<textarea id="eaccept">${escapeHtml(t.acceptance)}</textarea></label>`,async()=>{await api(`/api/tasks/${t.id}`,{method:'PATCH',body:JSON.stringify({title:$('#etitle').value,description:$('#edesc').value,acceptance:$('#eaccept').value})})})}
 async function restore(id){try{const p=await api(`/api/checkpoints/${id}/restore-preview`,{method:'POST'});if(!confirm(`Create a separate restoration worktree from ${p.commit_hash.slice(0,12)}?\n\n${p.summary}`))return;await api(`/api/projects/${state.project}/checkpoints/${id}/restore`,{method:'POST'});note('Restoration worktree created; your project folder was left in place.');await refresh()}catch(e){note(e.message,true)}}
-$('#connect').onclick=async()=>{state.token=$('#token').value.trim();sessionStorage.setItem('agentmesh-token',state.token);try{await loadProjects();$('#connection').textContent='Connected';note('Coordinator connected.')}catch(e){note(e.message,true)}};$('#project').onchange=()=>{state.project=$('#project').value;refresh().catch(e=>note(e.message,true))};$('#newProject').onclick=createProject;$('#newTask').onclick=()=>state.project?createTask():note('Choose or create a project first.',true);$('#addWorker').onclick=()=>state.project?addWorker():note('Choose a project first.',true);if(state.token)$('#connect').click();
-async function updateHealth(){try{const r=await fetch('/health');if(!r.ok)throw Error();const h=await r.json();$('#schedulerStatus').textContent='Scheduler '+h.scheduler}catch{$('#schedulerStatus').textContent='Backend unavailable'}}
+$('#connect').onclick=async()=>{state.token=$('#token').value.trim();sessionStorage.setItem('agentmesh-token',state.token);try{await requireCurrentBackend();await loadProjects();$('#connection').textContent='Connected';note('Coordinator connected.')}catch(e){note(e.message,true)}};$('#project').onchange=()=>{state.project=$('#project').value;refresh().catch(e=>note(e.message,true))};$('#newProject').onclick=createProject;$('#newTask').onclick=()=>state.project?createTask():note('Choose or create a project first.',true);$('#addWorker').onclick=()=>state.project?addWorker():note('Choose a project first.',true);if(state.token)$('#connect').click();
+async function requireCurrentBackend(){
+  const r=await fetch('/health',{cache:'no-store'});
+  if(!r.ok)throw Error('Coordinator unavailable.');
+  const h=await r.json();
+  state.compatible=h.api_version==='2.3' && h.scheduler==='running';
+  if(!state.compatible)throw Error('Older or incompatible coordinator is running. Stop its PowerShell window with Ctrl+C and restart AgentMesh.');
+  return h;
+}
+async function updateHealth(){
+  try{
+    const h=await requireCurrentBackend();
+    $('#schedulerStatus').textContent='Scheduler '+h.scheduler;
+  }catch(e){
+    state.compatible=false;
+    $('#schedulerStatus').textContent='Coordinator needs attention';
+    note(e.message,true);
+  }
+}
 updateHealth();setInterval(updateHealth,15000);
 </script></body></html>

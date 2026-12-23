@@ -73,6 +73,15 @@ const assert = require('node:assert/strict');
     await page.getByRole('button', { name: 'Take offline' }).waitFor();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await page.locator('#workers').getByText('Register a worker to accept tasks.').waitFor();
+    const legacy = await browser.newPage();
+    await legacy.route('**/health', route => route.fulfill({
+      status: 200, contentType: 'application/json', body: '{"status":"ok"}'
+    }));
+    await legacy.goto(url);
+    await legacy.fill('#token', token);
+    await legacy.click('#connect');
+    await legacy.locator('#notice').getByText('Older or incompatible coordinator', { exact: false }).waitFor();
+    await legacy.close();
     assert.deepEqual(errors, []);
     console.log('Dashboard project, task, worker and live activity verified');
   } finally {

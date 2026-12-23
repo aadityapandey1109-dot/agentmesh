@@ -28,6 +28,7 @@ store = Store(DATA / "agentmesh.sqlite3")
 bus = EventBus()
 store.event_sink = bus.publish
 app = FastAPI(title="AgentMesh", version="0.2.0")
+API_VERSION = "2.3"
 scheduler = Scheduler(store, WORKTREE_ROOT)
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
 
@@ -89,7 +90,7 @@ def dashboard():
 @app.get("/health")
 def health():
     counts=store.health_counts()
-    return {"status":"ok","database":"connected","scheduler":"running" if scheduler.active else "stopped",**counts}
+    return {"status":"ok","api_version":API_VERSION,"database":"connected","scheduler":"running" if scheduler.active else "stopped",**counts}
 
 
 @app.get("/api/providers", dependencies=[Depends(authorized)])
