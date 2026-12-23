@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import urllib.error
 import uuid
 
 from websockets.sync.client import connect
@@ -71,13 +72,13 @@ def test_local_flow(tmp_path, check_stream):
                         assert json.loads(client.recv(timeout=5))["event_type"] == "stream.ready"
                     request(prefix + "/workers", {"name": "Simulator", "provider": "simulated", "capabilities": ["coding"]})
                     for client in (first, second):
-                        assert json.loads(client.recv(timeout=5))["event_type"] == "worker.registered"
+                        assert json.loads(client.recv(timeout=5))["event_type"] == "worker.created"
                 with connect(ws_url) as reconnected:
                     reconnected.send(json.dumps({"type": "auth", "token": token}))
                     assert json.loads(reconnected.recv(timeout=5))["event_type"] == "stream.ready"
                     assert request(prefix + "/events")["events"]
                     request(prefix + "/workers", {"name": "Second", "provider": "simulated", "capabilities": ["coding"]})
-                    assert json.loads(reconnected.recv(timeout=5))["event_type"] == "worker.registered"
+                    assert json.loads(reconnected.recv(timeout=5))["event_type"] == "worker.created"
                 return
             worker = request(prefix + "/workers", {"name": "Simulator", "provider": "simulated", "capabilities": ["coding"]})["id"]
             tasks = request(prefix + "/tasks", {"tasks": [
@@ -85,7 +86,9 @@ def test_local_flow(tmp_path, check_stream):
                 {"key": "b", "title": "Second", "depends": ["a"], "capabilities": ["coding"]}
             ]})["tasks"]
             assert [t["status"] for t in tasks] == ["READY", "PENDING"]
-            assert request(prefix + "/assign", {"worker_id": worker, "task_id": tasks[1]["id"]})["task"] is None
+            with pytest.raises(urllib.error.HTTPError) as rejected:
+                request(prefix + "/assign", {"worker_id": worker, "task_id": tasks[1]["id"]})
+            assert rejected.value.code == 409
 
             def run_worker():
                 result = subprocess.run([sys.executable, "-m", "agentmesh.worker", "--project", project,

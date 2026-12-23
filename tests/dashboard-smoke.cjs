@@ -51,21 +51,28 @@ const assert = require('node:assert/strict');
     await page.click('#addWorker');
     await page.click('#saveModal');
     await page.locator('#workers').getByText('Local simulated worker').waitFor();
-    await page.locator('#events').getByText('worker.registered').waitFor();
-    const project = await page.inputValue('#project');
-    const workers = await (await fetch(url + '/api/projects/' + project + '/workers', {
-      headers: { Authorization: 'Bearer ' + token }
-    })).json();
-    execFileSync(python, ['-m', 'agentmesh.worker', '--project', project, '--worker', workers.workers[0].id,
-      '--provider', 'simulated', '--repository', repo, '--worktrees', path.join(root, 'worktrees'),
-      '--server', url, '--once'], { env: { ...process.env, AGENTMESH_TOKEN: token }, timeout: 45000 });
+    await page.locator('#events').getByText('worker.created').waitFor();
+    await page.locator('[data-assign]').click();
+    await page.locator('#workerChoice').selectOption({ index: 0 });
+    await page.click('#saveModal');
     await page.locator('[data-check]').waitFor();
     await page.locator('[data-check]').click();
     await page.locator('#modal pre').getByText('agentmesh-simulation.md', { exact: false }).waitFor();
     await page.click('#closeModal');
-    page.once('dialog', dialog => dialog.accept());
+    page.on('dialog', async dialog => { await dialog.accept(); });
     await page.locator('[data-restore]').click();
     await page.locator('#restorations').getByText('No restorations.').waitFor({ state: 'hidden' });
+    await page.route('**/api/projects/*/workers/*/offline', route =>
+      route.fulfill({ status: 409, contentType: 'application/json', body: '{"detail":"Worker is busy"}' }));
+    await page.getByRole('button', { name: 'Take offline' }).click();
+    await page.locator('#notice').getByText('Worker is busy', { exact: false }).waitFor();
+    await page.unroute('**/api/projects/*/workers/*/offline');
+    await page.getByRole('button', { name: 'Take offline' }).click();
+    await page.getByRole('button', { name: 'Bring online' }).waitFor();
+    await page.getByRole('button', { name: 'Bring online' }).click();
+    await page.getByRole('button', { name: 'Take offline' }).waitFor();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.locator('#workers').getByText('Register a worker to accept tasks.').waitFor();
     assert.deepEqual(errors, []);
     console.log('Dashboard project, task, worker and live activity verified');
   } finally {

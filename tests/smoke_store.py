@@ -26,7 +26,7 @@ class StoreSmoke(unittest.TestCase):
         ])
         self.assertEqual([x["status"] for x in tasks],["READY","PENDING"])
         self.assertEqual(tasks[0]["acceptance"],"API test passes")
-        worker=self.store.register_worker(self.project,"test","deterministic",["python"])
+        worker=self.store.register_worker(self.project,"manual","simulated",["python"])
         task=self.store.claim(self.project,worker["id"]); self.assertEqual(task["id"],tasks[0]["id"])
         self.store.transition(task["id"],worker["id"],task["lease_token"],task["version"],"RUNNING")
         with self.assertRaises(PermissionError): self.store.transition(task["id"],worker["id"],"stale",task["version"],"VALIDATING")
@@ -43,7 +43,7 @@ class StoreSmoke(unittest.TestCase):
 
     def test_capability_filter(self):
         self.store.create_tasks(self.project,[{"key":"gpu","title":"GPU","capabilities":["gpu"]}])
-        worker=self.store.register_worker(self.project,"cpu","deterministic",["cpu"])
+        worker=self.store.register_worker(self.project,"cpu","simulated",["cpu"])
         self.assertIsNone(self.store.claim(self.project,worker["id"]))
         self.assertEqual(self.store.get_project(self.project)["root"],self.temp.name)
 
@@ -97,8 +97,8 @@ class StoreSmoke(unittest.TestCase):
 
     def test_checkpoint_integrity_and_expired_lease_reassignment(self):
         task=self.store.create_tasks(self.project,[{"key":"a","title":"A"}])[0]
-        worker=self.store.register_worker(self.project,"one","test",[])
-        other=self.store.register_worker(self.project,"two","test",[])
+        worker=self.store.register_worker(self.project,"one","manual",[])
+        other=self.store.register_worker(self.project,"two","manual",[])
         assigned=self.store.claim(self.project,worker["id"],lease_seconds=0.15)
         artifact="patch payload"
         saved=self.store.save_checkpoint(task["id"],worker["id"],assigned["lease_token"],assigned["version"],"branch",None,artifact,hashlib.sha256(artifact.encode()).hexdigest())
@@ -111,7 +111,7 @@ class StoreSmoke(unittest.TestCase):
 
     def test_heartbeat_extends_only_current_lease(self):
         task=self.store.create_tasks(self.project,[{"key":"a","title":"A"}])[0]
-        worker=self.store.register_worker(self.project,"one","test",[])
+        worker=self.store.register_worker(self.project,"one","manual",[])
         assigned=self.store.claim(self.project,worker["id"],lease_seconds=10)
         renewed=self.store.heartbeat(task["id"],worker["id"],assigned["lease_token"],assigned["version"],30)
         self.assertGreater(renewed["lease_until"],assigned["lease_until"])
@@ -143,7 +143,7 @@ class StoreSmoke(unittest.TestCase):
 
     def test_rejected_review_releases_task_for_retry(self):
         task=self.store.create_tasks(self.project,[{"key":"a","title":"A"}])[0]
-        worker=self.store.register_worker(self.project,"one","test",[])
+        worker=self.store.register_worker(self.project,"one","manual",[])
         assigned=self.store.claim(self.project,worker["id"])
         for state in ("RUNNING","CHECKPOINTING","VALIDATING"):
             self.store.transition(task["id"],worker["id"],assigned["lease_token"],assigned["version"],state)
@@ -155,7 +155,7 @@ class StoreSmoke(unittest.TestCase):
 
     def test_concurrent_workers_never_share_one_claim(self):
         self.store.create_tasks(self.project,[{"key":"a","title":"A"}])
-        workers=[self.store.register_worker(self.project,str(i),"test",[]) for i in range(2)]
+        workers=[self.store.register_worker(self.project,str(i),"manual",[]) for i in range(2)]
         with ThreadPoolExecutor(max_workers=2) as pool:
             claims=list(pool.map(lambda w:self.store.claim(self.project,w["id"]),workers))
         self.assertEqual(sum(claim is not None for claim in claims),1)
@@ -184,7 +184,7 @@ class StoreSmoke(unittest.TestCase):
 
     def test_checkpoint_rejects_common_secrets_and_env_paths(self):
         task=self.store.create_tasks(self.project,[{"key":"a","title":"A"}])[0]
-        worker=self.store.register_worker(self.project,"one","test",[])
+        worker=self.store.register_worker(self.project,"one","manual",[])
         assigned=self.store.claim(self.project,worker["id"])
         for artifact in ('{"API_KEY":"sk-abcdefghijklmnopqrstuvwxyz123456"}', '{"path":".env.local","content":"not shown"}'):
             with self.assertRaisesRegex(ValueError,"credentials"):
