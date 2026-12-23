@@ -14,7 +14,7 @@ try {
     $Existing = $null
 }
 if ($Existing -and $Existing.status -eq 'ok') {
-    if ($Existing.api_version -ne '2.3' -or $Existing.scheduler -ne 'running') {
+    if ($Existing.api_version -ne '2.4' -or $Existing.scheduler -ne 'running') {
         throw "An older or incompatible AgentMesh server is running on port $Port. Stop its PowerShell window with Ctrl+C, then run this script again."
     }
     Write-Host "AgentMesh is already running at http://127.0.0.1:$Port"

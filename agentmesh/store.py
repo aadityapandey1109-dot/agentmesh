@@ -35,8 +35,8 @@ class Store:
         if Path(self.path).is_file() and Path(self.path).stat().st_size:
             with sqlite3.connect(self.path) as source:
                 version=source.execute("PRAGMA user_version").fetchone()[0]
-                if version < 3:
-                    backup=Path(self.path).with_name(Path(self.path).name+".pre-v3-"+uuid.uuid4().hex+".bak")
+                if version < 4:
+                    backup=Path(self.path).with_name(Path(self.path).name+(".pre-v3-" if version < 3 else ".pre-v4-")+uuid.uuid4().hex+".bak")
                     with sqlite3.connect(backup) as destination:
                         source.backup(destination)
         with self.db() as c:
@@ -75,6 +75,35 @@ class Store:
                     c.execute("ALTER TABLE workers ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
                 c.execute("CREATE INDEX IF NOT EXISTS idx_tasks_dispatch ON tasks(status,worker_id)")
                 c.execute("PRAGMA user_version=3")
+            if version < 4:
+                c.executescript("""
+                CREATE TABLE IF NOT EXISTS integrations(checkpoint_id TEXT PRIMARY KEY REFERENCES checkpoints(id),project_id TEXT NOT NULL REFERENCES projects(id),state TEXT NOT NULL,details TEXT NOT NULL,updated_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS project_runs(project_id TEXT NOT NULL REFERENCES projects(id),kind TEXT NOT NULL,details TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(project_id,kind));
+                """)
+                c.execute("PRAGMA user_version=4")
+
+    def integration_record(self, checkpoint_id):
+        with self.db() as c:
+            row=c.execute("SELECT * FROM integrations WHERE checkpoint_id=?",(checkpoint_id,)).fetchone()
+            return {**json.loads(row["details"]),"state":row["state"],"updated_at":row["updated_at"]} if row else None
+
+    def save_integration(self, checkpoint_id, project_id, state, details):
+        if state not in {"pending_review","approved","applying","applied","conflict","rejected","failed"}:
+            raise ValueError("invalid integration state")
+        with self.db() as c:
+            c.execute("INSERT INTO integrations VALUES(?,?,?,?,?) ON CONFLICT(checkpoint_id) DO UPDATE SET state=excluded.state,details=excluded.details,updated_at=excluded.updated_at",
+                      (checkpoint_id,project_id,state,json.dumps(details),now()))
+            self.event(c,project_id,"integration."+state,{"checkpoint_id":checkpoint_id,"state":state})
+
+    def project_run(self, project_id, kind):
+        with self.db() as c:
+            row=c.execute("SELECT details FROM project_runs WHERE project_id=? AND kind=?",(project_id,kind)).fetchone()
+            return json.loads(row["details"]) if row else None
+
+    def save_project_run(self, project_id, kind, details):
+        with self.db() as c:
+            c.execute("INSERT INTO project_runs VALUES(?,?,?,?) ON CONFLICT(project_id,kind) DO UPDATE SET details=excluded.details,updated_at=excluded.updated_at",
+                      (project_id,kind,json.dumps(details),now()))
 
     @contextmanager
     def db(self) -> Iterator[sqlite3.Connection]:

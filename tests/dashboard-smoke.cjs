@@ -55,13 +55,17 @@ const assert = require('node:assert/strict');
     await page.locator('[data-assign]').click();
     await page.locator('#workerChoice').selectOption({ index: 0 });
     await page.click('#saveModal');
-    await page.locator('[data-review="approve"]').waitFor();
+    await page.getByRole('button', { name: 'Review changes' }).waitFor();
     await page.locator('[data-detail]').click();
     await page.locator('#modal').getByText('Worktree location').waitFor();
     await page.click('#detailDiff');
     await page.locator('#modal pre').getByText('agentmesh-simulation.md', { exact: false }).waitFor();
     await page.click('#closeModal');
     page.on('dialog', async dialog => { await dialog.accept(); });
+    await page.getByRole('button', { name: 'Review changes' }).click();
+    await page.getByRole('button', { name: 'Approve Changes' }).click();
+    await page.getByRole('button', { name: 'Apply to Project' }).waitFor();
+    await page.click('#closeModal');
     await page.locator('[data-restore]').click();
     await page.locator('#restorations .row').first().waitFor();
     await page.route('**/api/projects/*/workers/*/offline', route =>

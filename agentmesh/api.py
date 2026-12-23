@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 from typing import Literal
@@ -21,6 +22,9 @@ from .providers import provider_info
 from .store import Store
 from .worktrees import WorktreeError, Worktrees, git
 from .results import human_summary
+from .integration import Integrations
+from .preview import Previews, verify_project
+from .delivery import Delivery
 
 DATA = Path(os.environ.get("AGENTMESH_DATA", "./.agentmesh")).expanduser().resolve()
 WORKTREE_ROOT = Path(os.environ.get("AGENTMESH_WORKTREES", str(DATA / "worktrees"))).expanduser().resolve()
@@ -29,8 +33,11 @@ store = Store(DATA / "agentmesh.sqlite3")
 bus = EventBus()
 store.event_sink = bus.publish
 app = FastAPI(title="AgentMesh", version="0.2.0")
-API_VERSION = "2.3"
+API_VERSION = "2.4"
 scheduler = Scheduler(store, WORKTREE_ROOT)
+integrations = Integrations(store)
+previews = Previews(store)
+delivery = Delivery()
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
 
 @app.middleware("http")
@@ -70,16 +77,20 @@ class ReviewIn(BaseModel): decision: Literal["approve", "reject"]
 class ManualCheckpointIn(BaseModel): branch: str; commit_hash: str; artifact: str = Field(max_length=10_000_000); sha256: str; summary: str = ""; changed_files: list[str] = []
 class TaskPatch(BaseModel): title: str | None = None; description: str | None = None; acceptance: str | None = None; capabilities: list[str] | None = None; depends: list[str] | None = None
 class RestoreIn(BaseModel): checkpoint_id: str
+class DeliveryCommit(BaseModel): paths: list[str]; message: str; confirmed: bool = False
+class DeliveryPush(BaseModel): remote: str = "origin"; branch: str; confirmed: bool = False
 
 
 @app.on_event("startup")
 async def bind_events():
     bus.bind(asyncio.get_running_loop())
+    integrations.recover()
     scheduler.start()
 
 @app.on_event("shutdown")
 async def stop_scheduler():
     await scheduler.stop()
+    previews.close()
 
 
 @app.get("/")
@@ -332,6 +343,100 @@ def review_checkpoint(checkpoint_id: str, body: ReviewIn):
     try: return store.review_checkpoint(checkpoint_id, body.decision)
     except KeyError as e: raise HTTPException(404, str(e))
     except ValueError as e: raise HTTPException(409, str(e))
+
+
+def project_root(project_id):
+    project = store.get_project(project_id)
+    if not project: raise HTTPException(404, "project not found")
+    return Path(project["root"]).resolve()
+
+
+def operation(fn, *args, **kwargs):
+    try: return fn(*args, **kwargs)
+    except KeyError as e: raise HTTPException(404, str(e))
+    except (WorktreeError, ValueError, OSError, subprocess.TimeoutExpired) as e: raise HTTPException(409, str(e))
+
+
+@app.get("/api/checkpoints/{checkpoint_id}/integration", dependencies=[Depends(authorized)])
+def integration_status(checkpoint_id: str):
+    return operation(integrations.get, checkpoint_id)
+
+
+@app.get("/api/checkpoints/{checkpoint_id}/integration/diff", dependencies=[Depends(authorized)])
+def integration_diff(checkpoint_id: str):
+    return operation(integrations.diff, checkpoint_id)
+
+
+@app.post("/api/checkpoints/{checkpoint_id}/integration/review", dependencies=[Depends(authorized)])
+def integration_review(checkpoint_id: str, body: ReviewIn):
+    return operation(integrations.review, checkpoint_id, body.decision)
+
+
+@app.post("/api/checkpoints/{checkpoint_id}/integration/apply", dependencies=[Depends(authorized)])
+def integration_apply(checkpoint_id: str):
+    return operation(integrations.apply, checkpoint_id)
+
+
+@app.get("/api/projects/{project_id}/preview", dependencies=[Depends(authorized)])
+def preview_status(project_id: str):
+    project_root(project_id)
+    return previews.status(project_id)
+
+
+@app.post("/api/projects/{project_id}/preview/{action}", dependencies=[Depends(authorized)])
+def preview_action(project_id: str, action: Literal["start","stop","restart","open","edge"]):
+    root = project_root(project_id)
+    if action == "stop": return operation(previews.stop, project_id)
+    if action == "open": return operation(previews.open, project_id)
+    if action == "edge": return operation(previews.open_edge, project_id)
+    if action == "restart": operation(previews.stop, project_id)
+    return operation(previews.start, project_id, root)
+
+
+@app.get("/api/projects/{project_id}/preview-logs", dependencies=[Depends(authorized)])
+def preview_logs(project_id: str):
+    project_root(project_id)
+    return {"logs": previews.logs(project_id)}
+
+
+@app.post("/api/projects/{project_id}/verify", dependencies=[Depends(authorized)])
+def verify(project_id: str):
+    result = operation(verify_project, project_root(project_id), previews, project_id)
+    store.save_project_run(project_id, "verification", result)
+    return result
+
+
+@app.get("/api/projects/{project_id}/verification", dependencies=[Depends(authorized)])
+def verification_status(project_id: str):
+    project_root(project_id)
+    return store.project_run(project_id, "verification") or {}
+
+
+@app.post("/api/projects/{project_id}/open", dependencies=[Depends(authorized)])
+def open_project(project_id: str):
+    root = project_root(project_id)
+    def open_folder():
+        if os.name == "nt": os.startfile(str(root))
+        else:
+            import webbrowser
+            webbrowser.open(root.as_uri())
+        return {"path": str(root)}
+    return operation(open_folder)
+
+
+@app.get("/api/projects/{project_id}/delivery", dependencies=[Depends(authorized)])
+def delivery_status(project_id: str, remote: str = "origin", refresh: bool = False):
+    return operation(delivery.status, project_root(project_id), remote, refresh)
+
+
+@app.post("/api/projects/{project_id}/delivery/commit", dependencies=[Depends(authorized)])
+def delivery_commit(project_id: str, body: DeliveryCommit):
+    return operation(delivery.commit, project_root(project_id), body.paths, body.message, body.confirmed)
+
+
+@app.post("/api/projects/{project_id}/delivery/push", dependencies=[Depends(authorized)])
+def delivery_push(project_id: str, body: DeliveryPush):
+    return operation(delivery.push, project_root(project_id), body.remote, body.branch, body.confirmed)
 
 
 @app.post("/api/checkpoints/{checkpoint_id}/restore-preview", dependencies=[Depends(authorized)])
