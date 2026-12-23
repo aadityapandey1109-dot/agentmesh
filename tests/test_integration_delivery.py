@@ -230,6 +230,21 @@ def test_live_codex_calculator(project):
     try:
         preview = previews.start(pid, root)
         assert http_check(preview["url"])["status"] == "passed"
+        if os.environ.get("AGENTMESH_LIVE_CALCULATOR_BROWSER") == "1":
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page()
+                    assert page.goto(preview["url"]).ok
+                    for key in ("2", "+", "3", "Enter"):
+                        page.keyboard.press(key)
+                    assert page.locator("#display").inner_text() == "5"
+                    page.keyboard.press("c")
+                    assert page.locator("#display").inner_text() == "0"
+                    assert "C" in page.locator("kbd").all_inner_texts()
+                finally:
+                    browser.close()
         browser_script = os.environ.get("AGENTMESH_BROWSER_SCRIPT")
         if browser_script:
             subprocess.run(["node", browser_script, preview["url"]], check=True, timeout=60)

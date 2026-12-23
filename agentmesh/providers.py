@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import hashlib
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -166,10 +167,23 @@ class GeminiProvider(Provider):
     capabilities = ("coding", "workspace-write")
     stdin_prompt = True
 
+    def info(self):
+        info = super().info()
+        info.model = os.environ.get("AGENTMESH_GEMINI_MODEL") or None
+        if not info.executable:
+            info.detail = "Gemini CLI is not installed."
+        elif info.version is None:
+            info.detail = "Gemini CLI is installed but its version probe failed."
+        else:
+            info.detail = "Gemini CLI detected. Authentication and model availability require a live task."
+        return info
+
     def command(self, executable, task):
         command = [executable, "--sandbox", "--approval-mode", "auto_edit",
                    "--output-format", "stream-json", "--prompt", "Follow the task from standard input."]
         model = os.environ.get("AGENTMESH_GEMINI_MODEL")
+        if model and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,119}", model):
+            raise ProviderError("Invalid AGENTMESH_GEMINI_MODEL name.")
         return command + ["--model", model] if model else command
 
     def _result_event(self, stdout):

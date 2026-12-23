@@ -1,6 +1,6 @@
 # Installation
 
-This is development software, not a release. Requires Python 3.11+, Git and a virtual environment.
+AgentMesh requires Python 3.11+, Git and a virtual environment.
 
 ```sh
 python3 -m venv .venv
@@ -12,7 +12,7 @@ python -m agentmesh
 
 Open `http://127.0.0.1:8000` for the dashboard or `/health` for the service check. API routes require `Authorization: Bearer $AGENTMESH_TOKEN`. Set `AGENTMESH_DATA` to choose a data directory and `AGENTMESH_WORKTREES` to choose an external worktree directory. The launcher binds to `127.0.0.1` by default; do not bind to LAN.
 
-The framework dependencies could not be installed or exercised in the authoring environment. The instructions above describe intended setup, not a verified installation.
+See the [current verification report](reports/v4/TEST_RESULTS.md) for the tested environments.
 
 ## Dashboard flow
 
@@ -36,5 +36,33 @@ AGENTMESH_TOKEN="$AGENTMESH_TOKEN" python -m agentmesh.worker \
   --repository /absolute/path/to/project --worktrees /absolute/path/outside/project/worktrees
 ```
 
-The worker creates an isolated worktree, writes its deterministic fixture, stores a checkpoint, and leaves the task in `VALIDATING`. Review it in the dashboard or call `POST /api/tasks/{task_id}/review` with `{"decision":"approve"}` or `{"decision":"reject"}`. Real provider adapters call the existing official CLI sign-in. The Python framework dependencies and live provider task flow have not been tested in this workspace.
+The worker creates an isolated worktree, writes its deterministic fixture, stores a checkpoint, and leaves the task in `VALIDATING`. Review it in the dashboard or call `POST /api/tasks/{task_id}/review` with `{"decision":"approve"}` or `{"decision":"reject"}`. Real provider adapters call the existing official CLI sign-in. Provider readiness is shown separately in the dashboard.
 
+
+## Windows PowerShell
+
+Open a PowerShell session in the repository. Install Python 3.11 or newer and Git for Windows before running these commands.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[test,monitoring]"
+.\scripts\start-agentmesh.ps1
+```
+
+The launcher checks for an active coordinator on the selected port before checking dependencies for a new startup. Use `-Port 8010` to use a different free port and `-PythonExecutable` to select an existing virtual environment.
+
+## Package installation
+
+The wheel includes the Python coordinator and the dashboard. Install the wheel in a fresh virtual environment, set `AGENTMESH_TOKEN`, then run `python -m agentmesh`. Use `python -m pip wheel --no-deps --wheel-dir dist .` to build the wheel from a checkout.
+
+## GitHub delivery
+
+Install the official [GitHub CLI](https://cli.github.com/) and sign in from a terminal:
+
+```text
+gh auth login --hostname github.com --git-protocol https --web
+```
+
+Use a plain HTTPS remote of the form `https://github.com/OWNER/REPO.git` for a repository you are authorized to update. AgentMesh uses the active GitHub CLI account to inspect repository permissions and the CLI credential helper for its Git commands. It does not require entering a token in the dashboard.
+
+In **Git Delivery**, create or select a local branch, review and commit the files, then choose **Check GitHub Access** and **Prepare GitHub Push**. Review the account, repository, branch, and commit SHA before confirming. If a response was interrupted, use **Last Push Plan** to retry verification of the same approved commit. A verified delivery is recorded once in history. The PR draft link opens GitHub's comparison page for human review.

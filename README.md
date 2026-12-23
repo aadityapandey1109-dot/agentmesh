@@ -2,9 +2,11 @@
 
 AgentMesh is a local-first, single-machine coordinator for authorized coding workers. It provides a browser dashboard and authenticated HTTP API for planning work, assigning local workers, reviewing isolated changes, applying approved changes to a project, testing and previewing that project, and delivering explicit Git commits or pushes.
 
-The current API reports version **2.5**. SQLite schema **v6** adds execution context, handoff records and delivery history. The default service address is `http://127.0.0.1:8000`.
+The current API reports version **2.6**. SQLite schema **v7** adds reviewed GitHub delivery plans. The default service address is `http://127.0.0.1:8000`.
 
 ## Current checkpoint
+
+The local [V4 release blocker audit](reports/v4/FINAL_REPORT.md) records current Windows CI evidence, provider verification and the new GitHub delivery workflow.
 
 Start with the [V3 build report](reports/v3/FINAL_REPORT.md), [what remains](reports/v3/REQUIREMENTS_GAP_MATRIX.md), and [verification results](reports/v3/TEST_RESULTS.md). The [progress chart](reports/v3/PROGRESS_CHART.html) separates requirements audited from acceptance criteria met.
 

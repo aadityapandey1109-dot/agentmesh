@@ -25,6 +25,7 @@ from .results import human_summary
 from .integration import Integrations
 from .preview import Previews, verify_project
 from .delivery import Delivery
+from .github_delivery import DeliveryError, GitHubDelivery
 from .resources import sample_resources
 from .project_inspection import inspect_project
 
@@ -35,12 +36,13 @@ store = Store(DATA / "agentmesh.sqlite3")
 bus = EventBus()
 store.event_sink = bus.publish
 app = FastAPI(title="AgentMesh", version="0.2.0")
-API_VERSION = "2.5"
+API_VERSION = "2.6"
 scheduler = Scheduler(store, WORKTREE_ROOT)
 integrations = Integrations(store)
 previews = Previews(store)
 delivery = Delivery()
-FRONTEND = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
+github_delivery = GitHubDelivery()
+FRONTEND = Path(__file__).resolve().parent / "static" / "index.html"
 
 @app.middleware("http")
 async def request_diagnostics(request, call_next):
@@ -82,6 +84,9 @@ class AutoAssignIn(BaseModel): task_id: str | None = None
 class RestoreIn(BaseModel): checkpoint_id: str
 class DeliveryCommit(BaseModel): paths: list[str]; message: str; confirmed: bool = False
 class DeliveryPush(BaseModel): remote: str = "origin"; branch: str; confirmed: bool = False
+class DeliveryBranch(BaseModel): name: str; confirmed: bool = False
+class GitHubPrepare(BaseModel): remote: str = "origin"
+class GitHubConfirm(BaseModel): confirmed: bool = False
 class ExecutionDetailsIn(HeartbeatIn): kind: Literal["context", "continuation"]; details: dict
 class HandoffIn(BaseModel): worker_id: str; source_version: int = Field(ge=1); confirmed: bool = False
 class RequestPlanIn(BaseModel): goal: str = Field(min_length=1, max_length=4000); preview_only: bool = True
@@ -524,6 +529,66 @@ def delivery_push(project_id: str, body: DeliveryPush):
 def delivery_history(project_id: str):
     project_root(project_id)
     return {"history": store.delivery_history(project_id)}
+
+
+@app.post("/api/projects/{project_id}/delivery/branch", dependencies=[Depends(authorized)])
+def delivery_branch(project_id: str, body: DeliveryBranch):
+    return operation(delivery.create_branch, project_root(project_id), body.name, body.confirmed)
+
+
+def delivery_http_error(exc):
+    error_codes = {"missing_cli": 503, "authentication": 401, "permission": 403}
+    return HTTPException(error_codes.get(exc.code, 409),
+                         {"code": exc.code, "message": str(exc), "retryable": exc.uncertain})
+
+
+@app.get("/api/projects/{project_id}/delivery/github/access", dependencies=[Depends(authorized)])
+def github_access(project_id: str, remote: str = "origin"):
+    try:
+        return github_delivery.access(project_root(project_id), remote)
+    except DeliveryError as exc:
+        raise delivery_http_error(exc) from exc
+
+
+@app.get("/api/projects/{project_id}/delivery/github/plan", dependencies=[Depends(authorized)])
+def github_latest_plan(project_id: str):
+    project_root(project_id)
+    return {"plan": store.latest_delivery_plan(project_id)}
+
+
+@app.post("/api/projects/{project_id}/delivery/github/plan", dependencies=[Depends(authorized)])
+def github_prepare(project_id: str, body: GitHubPrepare):
+    try:
+        with delivery.lock:
+            plan = github_delivery.prepare(project_root(project_id), body.remote)
+            return store.create_delivery_plan(project_id, plan)
+    except DeliveryError as exc:
+        raise delivery_http_error(exc) from exc
+    except WorktreeError as exc:
+        raise HTTPException(409, "Could not inspect the selected Git worktree.") from exc
+
+
+@app.post("/api/projects/{project_id}/delivery/github/plan/{plan_id}/publish", dependencies=[Depends(authorized)])
+def github_publish(project_id: str, plan_id: str, body: GitHubConfirm):
+    if not body.confirmed:
+        raise HTTPException(409, "Confirm the reviewed commit, branch, account and repository before pushing.")
+    root = project_root(project_id)
+    with delivery.lock:
+        try:
+            plan = store.delivery_plan(project_id, plan_id)
+        except KeyError as exc:
+            raise HTTPException(404, exc.args[0]) from exc
+        if plan["state"] == "verified":
+            return plan
+        try:
+            receipt = github_delivery.publish(root, plan)
+        except DeliveryError as exc:
+            state = "verification_pending" if exc.uncertain else "rejected"
+            store.finish_delivery_plan(project_id, plan_id, state, {"code": exc.code, "message": str(exc)})
+            raise delivery_http_error(exc) from exc
+        except WorktreeError as exc:
+            raise HTTPException(409, "Could not inspect the selected Git worktree.") from exc
+        return store.finish_delivery_plan(project_id, plan_id, "verified", receipt)
 
 
 @app.post("/api/checkpoints/{checkpoint_id}/restore-preview", dependencies=[Depends(authorized)])

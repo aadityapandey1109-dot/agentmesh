@@ -46,7 +46,7 @@ class Store:
         if Path(self.path).is_file() and Path(self.path).stat().st_size:
             with sqlite3.connect(self.path) as source:
                 version=source.execute("PRAGMA user_version").fetchone()[0]
-                if version < 6:
+                if version < 7:
                     suffix=f".pre-v{max(3,version+1)}-"
                     backup=Path(self.path).with_name(Path(self.path).name+suffix+uuid.uuid4().hex+".bak")
                     with sqlite3.connect(backup) as destination:
@@ -130,6 +130,19 @@ class Store:
                 );
                 PRAGMA user_version=6;
                 """)
+            if version < 7:
+                c.executescript("""
+                CREATE TABLE IF NOT EXISTS github_delivery_plans(
+                    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+                    repository TEXT NOT NULL, branch TEXT NOT NULL, commit_sha TEXT NOT NULL,
+                    state TEXT NOT NULL DEFAULT 'prepared'
+                        CHECK(state IN ('prepared','rejected','verification_pending','verified')),
+                    details TEXT NOT NULL, outcome TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_github_delivery_plans_target
+                    ON github_delivery_plans(project_id,repository,branch,commit_sha,state);
+                PRAGMA user_version=7;
+                """)
 
     def execution_details(self, task_id):
         with self.db() as connection:
@@ -188,6 +201,56 @@ class Store:
             rows = c.execute("""SELECT action,details,created_at FROM delivery_history
                                 WHERE project_id=? ORDER BY id DESC LIMIT 100""", (project_id,))
             return [{**dict(row), "details": json.loads(row["details"])} for row in rows]
+
+    def create_delivery_plan(self, project_id, details):
+        plan_id = uuid.uuid4().hex
+        timestamp = now()
+        with self.db() as c:
+            c.execute("""INSERT INTO github_delivery_plans
+                      (id,project_id,repository,branch,commit_sha,details,created_at,updated_at)
+                      VALUES(?,?,?,?,?,?,?,?)""",
+                      (plan_id, project_id, details["repository"].casefold(), details["branch"],
+                       details["commit"], json.dumps(details), timestamp, timestamp))
+        return self.delivery_plan(project_id, plan_id)
+
+    def delivery_plan(self, project_id, plan_id):
+        with self.db() as c:
+            row = c.execute("SELECT * FROM github_delivery_plans WHERE id=? AND project_id=?",
+                            (plan_id, project_id)).fetchone()
+            if row is None:
+                raise KeyError("delivery plan not found")
+            return {**json.loads(row["details"]), "id": row["id"], "state": row["state"],
+                    "outcome": json.loads(row["outcome"]) if row["outcome"] else None,
+                    "created_at": row["created_at"], "updated_at": row["updated_at"]}
+
+    def latest_delivery_plan(self, project_id):
+        with self.db() as c:
+            row = c.execute("SELECT id FROM github_delivery_plans WHERE project_id=? ORDER BY rowid DESC LIMIT 1",
+                            (project_id,)).fetchone()
+        return self.delivery_plan(project_id, row["id"]) if row else None
+
+    def finish_delivery_plan(self, project_id, plan_id, state, outcome):
+        with self.db(write=True) as c:
+            row = c.execute("SELECT * FROM github_delivery_plans WHERE id=? AND project_id=?",
+                            (plan_id, project_id)).fetchone()
+            if row is None:
+                raise KeyError("delivery plan not found")
+            if row["state"] != "verified":
+                timestamp = now()
+                previous = c.execute("""SELECT 1 FROM github_delivery_plans
+                    WHERE project_id=? AND repository=? AND branch=? AND commit_sha=?
+                    AND state='verified' LIMIT 1""",
+                    (project_id, row["repository"], row["branch"], row["commit_sha"])).fetchone()
+                c.execute("UPDATE github_delivery_plans SET state=?,outcome=?,updated_at=? WHERE id=?",
+                          (state, json.dumps(outcome), timestamp, plan_id))
+                if state == "verified" and not previous:
+                    details = json.loads(row["details"])
+                    receipt = {key: details[key] for key in ("branch", "remote", "repository", "commit", "login")}
+                    receipt["already_present"] = outcome["already_present"]
+                    c.execute("INSERT INTO delivery_history(project_id,action,details,created_at) VALUES(?,?,?,?)",
+                              (project_id, "github_verified", json.dumps(receipt), timestamp))
+                    self.event(c, project_id, "delivery.github_verified", {})
+        return self.delivery_plan(project_id, plan_id)
 
     def handoff(self, task_id, worker_id, source_version):
         """Assign the failed attempt once, optionally selecting another compatible local worker."""

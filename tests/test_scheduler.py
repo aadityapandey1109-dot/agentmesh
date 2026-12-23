@@ -155,6 +155,7 @@ def test_launcher_explains_older_instance():
     class LegacyHealth(BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(200)
+            self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(b'{"status":"ok"}')
 
@@ -174,3 +175,69 @@ def test_launcher_explains_older_instance():
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+@pytest.mark.skipif(not shutil.which("powershell.exe"), reason="Windows PowerShell required")
+def test_launcher_starts_in_space_and_unicode_path_and_persists(tmp_path):
+    checkout = tmp_path / "Agent Mesh café"
+    scripts = checkout / "scripts"
+    scripts.mkdir(parents=True)
+    source = Path(__file__).resolve().parent.parent / "scripts" / "start-agentmesh.ps1"
+    script = scripts / source.name
+    shutil.copyfile(source, script)
+
+    repo = tmp_path / "Project 日本語"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "-b", "main"], check=True, capture_output=True)
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+
+    token = uuid.uuid4().hex
+    env = {**os.environ, "AGENTMESH_TOKEN": token, "AGENTMESH_DATA": str(checkout / "coordinator state"),
+           "AGENTMESH_WORKTREES": str(checkout / "worker trees")}
+
+    def request(path, data=None):
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}" + path,
+            data=None if data is None else json.dumps(data).encode("utf-8"),
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=2) as response:
+            return response.read()
+
+    def start(log):
+        process = subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-File", str(script), "-Port", str(port),
+             "-PythonExecutable", sys.executable], cwd=checkout, env=env, stdout=log, stderr=subprocess.STDOUT,
+        )
+        for _ in range(100):
+            if process.poll() is not None:
+                pytest.fail(f"PowerShell launcher exited with {process.returncode}")
+            try:
+                if json.loads(request("/health"))["scheduler"] == "running":
+                    return process
+            except OSError:
+                time.sleep(0.15)
+        stop(process)
+        pytest.fail("PowerShell launch did not reach health endpoint")
+
+    def stop(process):
+        if process.poll() is None:
+            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, timeout=15)
+        process.wait(timeout=15)
+
+    with (tmp_path / "launcher.log").open("wb") as log:
+        first = start(log)
+        try:
+            assert b"AgentMesh" in request("/")
+            project = json.loads(request("/api/projects", {"name": "Unicode project", "root": str(repo)}))
+        finally:
+            stop(first)
+        second = start(log)
+        try:
+            restored = json.loads(request("/api/projects/" + project["id"]))
+            assert Path(restored["root"]) == repo.resolve()
+        finally:
+            stop(second)

@@ -16,6 +16,9 @@ monitoring = ["psutil>=5.9,<8"]
 [tool.setuptools]
 packages = ["agentmesh"]
 
+[tool.setuptools.package-data]
+agentmesh = ["static/index.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

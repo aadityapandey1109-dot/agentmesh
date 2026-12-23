@@ -12,7 +12,8 @@ from .security import child_environment
 class WorktreeError(RuntimeError): pass
 
 def git(repo: Path, *args: str) -> str:
-    proc=subprocess.run(["git","-C",str(repo),*args],env=child_environment(),text=True,capture_output=True,timeout=30)
+    proc=subprocess.run(["git","-C",str(repo),*args],env=child_environment(),encoding="utf-8",
+                        errors="replace",capture_output=True,timeout=30)
     if proc.returncode: raise WorktreeError(proc.stderr.strip() or f"git exited {proc.returncode}")
     return proc.stdout.rstrip("\r\n")
 

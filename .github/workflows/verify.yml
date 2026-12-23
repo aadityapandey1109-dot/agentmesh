@@ -2,6 +2,8 @@ name: Local coordinator verification
 
 on:
   push:
+    branches: [agentmesh_combined, 'codex/agentmesh-v4-*']
+  pull_request:
     branches: [agentmesh_combined]
   workflow_dispatch:
 
@@ -16,20 +18,56 @@ jobs:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install into the launcher virtual environment
+        run: |
+          python -m venv .venv
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            printf 'MESH_PYTHON=%s\n' './.venv/Scripts/python.exe' >> "$GITHUB_ENV"
+          else
+            printf 'MESH_PYTHON=%s\n' './.venv/bin/python' >> "$GITHUB_ENV"
+          fi
       - name: Install coordinator and test dependencies
-        run: python -m pip install -e '.[test,monitoring]' playwright
+        run: '"$MESH_PYTHON" -m pip install -e ".[test,monitoring]" playwright'
       - name: Install browser
-        run: python -m playwright install chromium
+        run: '"$MESH_PYTHON" -m playwright install chromium'
+      - name: Check Python and dashboard syntax
+        run: |
+          "$MESH_PYTHON" -m compileall -q agentmesh tests
+          "$MESH_PYTHON" -c 'import re; from pathlib import Path; print(re.search(r"<script>(.*?)</script>", Path("agentmesh/static/index.html").read_text(encoding="utf-8"), re.S)[1])' | node --check
+      - name: Build wheel and check dashboard asset
+        run: |
+          "$MESH_PYTHON" -m pip wheel --no-deps --wheel-dir .ci-output .
+          "$MESH_PYTHON" -c 'from pathlib import Path; from zipfile import ZipFile; z=ZipFile(next(Path(".ci-output").glob("*.whl"))); assert "agentmesh/static/index.html" in z.namelist()'
       - name: Run local integration tests
         env:
           AGENTMESH_BROWSER_SMOKE: '1'
-        run: python -m pytest -q -rs --basetemp "${{ runner.temp }}/mesh-tests"
+        run: |
+          mkdir -p .ci-output
+          "$MESH_PYTHON" -m pytest -q -rs --basetemp "${{ runner.temp }}/mesh-tests" --junitxml .ci-output/pytest.xml
       - name: Run store smoke tests
+        if: always() && env.MESH_PYTHON != ''
         env:
           PYTHONPATH: .
-        run: python tests/smoke_store.py
+        run: |
+          mkdir -p .ci-output
+          set -o pipefail
+          "$MESH_PYTHON" tests/smoke_store.py 2>&1 | tee .ci-output/smoke.log
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-${{ matrix.os }}
+          path: .ci-output/
+          if-no-files-found: ignore
+          retention-days: 14

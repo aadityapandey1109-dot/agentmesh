@@ -85,7 +85,7 @@ def test_schema_v4_backed_up_and_migrated(tmp_path):
     assert upgraded.get_task(task["id"])["priority"] == "normal"
     assert upgraded.get_task(task["id"])["title"] == "Keep this task"
     with sqlite3.connect(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone() == (6,)
+        assert connection.execute("PRAGMA user_version").fetchone() == (7,)
     backup, = tmp_path.glob("mesh.db.pre-v5-*.bak")
     with sqlite3.connect(backup) as connection:
         assert connection.execute("PRAGMA user_version").fetchone() == (4,)

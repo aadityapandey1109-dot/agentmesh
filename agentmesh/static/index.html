@@ -41,7 +41,7 @@ main{max-width:1160px;padding:32px 24px}
 <script>
 const $=s=>document.querySelector(s), state={token:sessionStorage.getItem('agentmesh-token')||'',project:'',socket:null,projects:[],compatible:false};$('#token').value=state.token;
 function note(text,error=false){$('#notice').innerHTML=text?`<div class="notice" style="${error?'color:#ffb0b8':''}">${escapeHtml(text)}</div>`:''}function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function api(path,options={}){if(!state.compatible)throw Error('Restart the coordinator to use the current dashboard.');const r=await fetch(path,{...options,headers:{Authorization:`Bearer ${state.token}`,'Content-Type':'application/json',...(options.headers||{})}});if(!r.ok)throw Error((await r.text()).slice(0,700));return r.status===204?null:r.json()}
+async function api(path,options={}){if(!state.compatible)throw Error('Restart the coordinator to use the current dashboard.');const r=await fetch(path,{...options,headers:{Authorization:`Bearer ${state.token}`,'Content-Type':'application/json',...(options.headers||{})}});if(!r.ok){const raw=(await r.text()).slice(0,2000);let detail;try{detail=JSON.parse(raw).detail}catch{}throw Error(typeof detail==='string'?detail:detail?.message||raw.slice(0,700));}return r.status===204?null:r.json()}
 function modal(title,html,save){$('#saveModal').hidden=false;$('#modalTitle').textContent=title;$('#modalBody').innerHTML=html;$('#modal').classList.add('open');$('#saveModal').onclick=async()=>{const button=$('#saveModal');button.disabled=true;try{await save();$('#modal').classList.remove('open');await refresh()}catch(e){note(e.message,true);let el=$('#modalError');if(!el){el=document.createElement('p');el.id='modalError';$('#modalBody').append(el)}el.textContent=e.message}finally{button.disabled=false}}}$('#closeModal').onclick=()=>$('#modal').classList.remove('open');
 async function loadProjects(){const d=await api('/api/projects');state.projects=d.projects;$('#project').innerHTML='<option value="">Choose a project</option>'+d.projects.map(p=>`<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');if(state.project)$('#project').value=state.project}
 function connectSocket(){
@@ -196,35 +196,99 @@ $('#verifyProject').onclick=async()=>{const b=$('#verifyProject');b.disabled=tru
     Object.entries(r).map(([k,v])=>`<h3>${escapeHtml(k)} · ${escapeHtml(v.status)}</h3><pre>${escapeHtml(v.output||v.message||'')}</pre>`).join(''),async()=>{});$('#saveModal').hidden=true}
   }finally{b.disabled=false}};
 $('#gitDelivery').onclick=()=>deliveryDialog(false);
-async function deliveryDialog(refreshRemote){
+async function deliveryDialog(refreshRemote=false,remote='origin',project=state.project){
   try{
-    const prefix=`/api/projects/${state.project}/delivery`;
-    const [d,h]=await Promise.all([api(prefix+'?refresh='+refreshRemote),api(prefix+'/history')]);
+    const prefix=`/api/projects/${project}/delivery`;
+    const url=prefix+'?remote='+encodeURIComponent(remote)+'&refresh='+refreshRemote;
+    const [d,h]=await Promise.all([api(url),api(prefix+'/history')]);
+    const remoteOptions=d.remotes.includes(remote)?d.remotes:[remote,...d.remotes];
+    const controls=d.github
+      ? '<button id="checkGitHub">Check GitHub Access</button> <button id="prepareGitHub">Prepare GitHub Push</button> <button id="previousPlan">Last Push Plan</button><p id="githubAccess" class="small"></p>'
+      : `<button id="checkRemote">Check Remote</button> <button id="pushCommit" ${refreshRemote?'':'disabled'}>Push Current Branch</button>`;
     modal('Git delivery',`<div class="result-grid">
-      <p>Branch · ${escapeHtml(d.branch)}</p><p>Remote · ${escapeHtml(d.remote_url||d.remote)}</p>
-      <p>${d.remote_checked?(d.remote_branch_missing?'Remote branch does not exist':`Ahead ${d.ahead} · Behind ${d.behind}`):'Remote state not checked'}</p>
-      <h3>Delivery history</h3><ul>${h.history.map(entry=>`<li>${escapeHtml(entry.action)} · ${escapeHtml(entry.details.branch)} · ${escapeHtml(entry.created_at)}</li>`).join('')||'<li>No recorded delivery actions</li>'}</ul>
-      <button id="checkRemote">Check Remote</button>
+      <p>Branch · ${escapeHtml(d.branch)} · ${escapeHtml(d.head.slice(0,12))}</p>
+      <label>Delivery branch <input id="deliveryBranch" placeholder="feature/example"></label><button id="makeBranch">Create Local Branch</button>
+      <label>Remote <select id="deliveryRemote">${remoteOptions.map(name=>`<option value="${escapeHtml(name)}" ${name===remote?'selected':''}>${escapeHtml(name)}</option>`).join('')}</select></label>
+      <p>${escapeHtml(d.remote_url||'Remote not configured')}</p>
+      ${controls}
+      <p>${d.remote_checked?(d.remote_branch_missing?'Remote branch does not exist':`Ahead ${d.ahead} · Behind ${d.behind}`):''}</p>
+      <h3>Delivery history</h3><ul>${h.history.map(entry=>`<li>${escapeHtml(entry.action)} · ${escapeHtml(entry.details.branch)} · ${escapeHtml(entry.details.commit?.slice(0,12)||'')} · ${escapeHtml(entry.created_at)}</li>`).join('')||'<li>No recorded delivery actions</li>'}</ul>
       <h3>Working tree</h3><pre>${escapeHtml(d.working_tree||'Clean')}</pre>
       <h3>Staged diff</h3><pre>${escapeHtml(d.staged_patch||'No staged changes')}</pre>
       <h3>Working diff</h3><pre>${escapeHtml(d.working_patch||'No tracked changes')}</pre>
-      <h3>Files to commit</h3>${d.selectable_files.map((f,i)=>`<label><input type="checkbox" class="commitFile" value="${escapeHtml(f)}" style="width:auto;margin:0"> ${escapeHtml(f)}</label>`).join('')||'No changes'}
+      <h3>Files to commit</h3>${d.selectable_files.map(f=>`<label><input type="checkbox" class="commitFile" value="${escapeHtml(f)}" style="width:auto;margin:0"> ${escapeHtml(f)}</label>`).join('')||'No changes'}
       <label>Commit message<input id="commitMessage"></label>
       <button id="makeCommit">Create Commit</button>
-      <button id="pushCommit" ${refreshRemote?'':'disabled'}>Push Current Branch</button>
       </div>`,async()=>{});$('#saveModal').hidden=true;
-    $('#checkRemote').onclick=()=>deliveryDialog(true);
+    const post=(path,body)=>api(prefix+path,{method:'POST',body:JSON.stringify(body)});
+    $('#deliveryRemote').onchange=e=>deliveryDialog(false,e.target.value,project);
+    $('#makeBranch').onclick=async()=>{
+      const name=$('#deliveryBranch').value.trim();
+      if(!name||!confirm('Create and switch to local branch '+name+'?'))return;
+      try{await post('/branch',{name,confirmed:true});await deliveryDialog(false,remote,project)}catch(e){note(e.message,true)}
+    };
     $('#makeCommit').onclick=async()=>{
       const paths=[...document.querySelectorAll('.commitFile:checked')].map(x=>x.value),message=$('#commitMessage').value;
       if(!paths.length||!message.trim()){note('Select files and enter a commit message.',true);return}
       if(!confirm('Create a commit with the selected files?'))return;
-      try{await api(`/api/projects/${state.project}/delivery/commit`,{method:'POST',body:JSON.stringify({paths,message,confirmed:true})});note('Commit created.');await deliveryDialog(false)}catch(e){note(e.message,true)}
+      try{await post('/commit',{paths,message,confirmed:true});note('Commit created.');await deliveryDialog(false,remote,project)}catch(e){note(e.message,true)}
     };
-    $('#pushCommit').onclick=async()=>{
-      if(!confirm(`Push ${d.branch} to ${d.remote}?`))return;
-      try{await api(`/api/projects/${state.project}/delivery/push`,{method:'POST',body:JSON.stringify({branch:d.branch,remote:d.remote,confirmed:true})});note('Branch pushed.');await deliveryDialog(true)}catch(e){note(e.message,true)}
-    };
+    if(d.github){
+      const account=$('#githubAccess');
+      $('#checkGitHub').onclick=async()=>{
+        account.textContent='Checking the GitHub CLI account…';
+        try{
+          const connection=await api(prefix+'/github/access?remote='+encodeURIComponent(remote));
+          account.textContent=`${connection.login} · ${connection.repository} · ${connection.can_push?'Push access':'Read access only'}`;
+        }catch(e){account.textContent=e.message}
+      };
+      $('#prepareGitHub').onclick=async()=>{
+        const button=$('#prepareGitHub');button.disabled=true;
+        account.textContent='Checking commit, account and push access…';
+        try{showGitHubPlan(await post('/github/plan',{remote}),prefix,remote,project)}
+        catch(e){account.textContent=e.message}
+        finally{button.disabled=false}
+      };
+      $('#previousPlan').onclick=async()=>{
+        try{
+          const {plan}=await api(prefix+'/github/plan');
+          if(plan)showGitHubPlan(plan,prefix,plan.remote,project);
+          else account.textContent='No GitHub push plan has been prepared.';
+        }catch(e){account.textContent=e.message}
+      };
+    }else{
+      $('#checkRemote').onclick=()=>deliveryDialog(true,remote,project);
+      $('#pushCommit').onclick=async()=>{
+        if(!confirm(`Push ${d.branch} to ${d.remote}?`))return;
+        try{await post('/push',{branch:d.branch,remote:d.remote,confirmed:true});note('Branch pushed.');await deliveryDialog(true,remote,project)}catch(e){note(e.message,true)}
+      };
+    }
   }catch(e){note(e.message,true)}
+}
+function showGitHubPlan(plan,prefix,remote,project){
+  const verified=plan.state==='verified';
+  const [owner,repo]=plan.repository.split('/').map(encodeURIComponent);
+  const compare=verified&&plan.default_branch&&plan.default_branch!==plan.branch
+    ? `https://github.com/${owner}/${repo}/compare/${encodeURIComponent(plan.default_branch)}...${encodeURIComponent(plan.branch)}?expand=1` : '';
+  showInfo('Review GitHub push',`
+    <p>${escapeHtml(plan.repository)} · ${escapeHtml(plan.branch)} · ${escapeHtml(plan.login)}</p>
+    <p>Commit <code>${escapeHtml(plan.commit)}</code></p>
+    <p>${escapeHtml(plan.subject)}</p><pre>${escapeHtml(plan.changed)}</pre>
+    <p id="githubPlanStatus" role="status">${escapeHtml(plan.outcome?.message||(verified?'Commit verified on GitHub.':'Awaiting approval.'))}</p>
+    <div class="actions"><button id="backDelivery">Back to delivery</button>
+    ${verified?'':`<button id="publishGitHub">${plan.state==='verification_pending'?'Retry same plan':'Confirm and push'}</button>`}
+    ${compare?`<a href="${escapeHtml(compare)}" target="_blank" rel="noopener noreferrer">Open pull request draft</a>`:''}</div>`);
+  $('#backDelivery').onclick=()=>deliveryDialog(false,remote,project);
+  if(!verified)$('#publishGitHub').onclick=async()=>{
+    if(!confirm(`Push commit ${plan.commit} to ${plan.repository}:${plan.branch} as ${plan.login}?`))return;
+    const button=$('#publishGitHub');button.disabled=true;
+    const status=$('#githubPlanStatus');status.textContent='Pushing and verifying…';
+    try{
+      const result=await api(prefix+'/github/plan/'+encodeURIComponent(plan.id)+'/publish',
+        {method:'POST',body:JSON.stringify({confirmed:true})});
+      showGitHubPlan(result,prefix,remote,project);
+    }catch(e){status.textContent=e.message;button.disabled=false}
+  };
 }
 function showInfo(title,html){
   modal(title,html,async()=>{});
@@ -295,7 +359,7 @@ async function requireCurrentBackend(){
   const r=await fetch('/health',{cache:'no-store'});
   if(!r.ok)throw Error('Coordinator unavailable.');
   const h=await r.json();
-  state.compatible=h.api_version==='2.5' && h.scheduler==='running';
+  state.compatible=h.api_version==='2.6' && h.scheduler==='running';
   if(!state.compatible)throw Error('Older or incompatible coordinator is running. Stop its PowerShell window with Ctrl+C and restart AgentMesh.');
   return h;
 }

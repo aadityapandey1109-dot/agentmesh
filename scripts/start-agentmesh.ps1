@@ -1,29 +1,27 @@
-param([int]$Port = 8000)
+param([int]$Port = 8000, [string]$PythonExecutable)
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
-$Python = Join-Path $ProjectRoot '.venv\Scripts\python.exe'
-if (-not (Test-Path -LiteralPath $Python)) {
-    throw 'Create the project virtual environment and install the package first. See INSTALLATION.md.'
-}
 if ($Port -lt 1 -or $Port -gt 65535) { throw 'Port must be between 1 and 65535.' }
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    throw 'Git was not found on PATH. Install Git for Windows and open a new PowerShell session.'
-}
-$Dashboard = Join-Path $ProjectRoot 'frontend\index.html'
-if (-not (Test-Path -LiteralPath $Dashboard)) { throw 'Dashboard file is missing.' }
 try {
     $Existing = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 2
 } catch {
     $Existing = $null
 }
 if ($Existing -and $Existing.status -eq 'ok') {
-    if ($Existing.api_version -ne '2.5' -or $Existing.scheduler -ne 'running') {
+    if ($Existing.api_version -ne '2.6' -or $Existing.scheduler -ne 'running') {
         throw "An older or incompatible AgentMesh server is running on port $Port. Stop its PowerShell window with Ctrl+C, then run this script again."
     }
     Write-Host "AgentMesh is already running at http://127.0.0.1:$Port"
     return
 }
-& $Python -c "import fastapi, uvicorn; assert __import__('sys').version_info >= (3, 11)"
+$Python = if ($PythonExecutable) { $PythonExecutable } else { Join-Path $ProjectRoot '.venv\Scripts\python.exe' }
+if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
+    throw 'Create the project virtual environment and install the package first. See INSTALLATION.md.'
+}
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    throw 'Git was not found on PATH. Install Git for Windows and open a new PowerShell session.'
+}
+& $Python -c "import fastapi, uvicorn, sys; from importlib.util import find_spec; from pathlib import Path; assert sys.version_info >= (3, 11); assert (Path(find_spec('agentmesh').origin).parent / 'static' / 'index.html').is_file()"
 if ($LASTEXITCODE -ne 0) {
     throw "The virtual environment needs Python 3.11+ and AgentMesh dependencies. Run .\.venv\Scripts\python.exe -m pip install -e '.[test]'."
 }
