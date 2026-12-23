@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import hashlib
 import hmac
 import sqlite3
@@ -10,6 +11,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from .security import contains_potential_secret
+from .diagnostics import log_event
 from typing import Iterator
 
 STATES = {"PENDING", "READY", "ASSIGNED", "RUNNING", "CHECKPOINTING", "VALIDATING", "COMPLETED", "WAITING", "BLOCKED", "FAILED", "CANCELLED"}
@@ -28,7 +30,15 @@ class Store:
     def __init__(self, path: str | Path):
         self.path = str(path)
         self.event_sink=None
+        self._pending_events={}
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        if Path(self.path).is_file() and Path(self.path).stat().st_size:
+            with sqlite3.connect(self.path) as source:
+                version=source.execute("PRAGMA user_version").fetchone()[0]
+                if version < 3:
+                    backup=Path(self.path).with_name(Path(self.path).name+".pre-v3-"+uuid.uuid4().hex+".bak")
+                    with sqlite3.connect(backup) as destination:
+                        source.backup(destination)
         with self.db() as c:
             c.executescript("""
             PRAGMA foreign_keys=ON;
@@ -59,23 +69,41 @@ class Store:
                 CREATE INDEX IF NOT EXISTS idx_task_dependencies_parent ON task_dependencies(depends_on);
                 """)
                 c.execute("PRAGMA user_version=2")
+            if version < 3:
+                columns={row["name"] for row in c.execute("PRAGMA table_info(workers)")}
+                if "deleted" not in columns:
+                    c.execute("ALTER TABLE workers ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
+                c.execute("CREATE INDEX IF NOT EXISTS idx_tasks_dispatch ON tasks(status,worker_id)")
+                c.execute("PRAGMA user_version=3")
 
     @contextmanager
     def db(self) -> Iterator[sqlite3.Connection]:
         c = sqlite3.connect(self.path, timeout=10, isolation_level="IMMEDIATE")
+        pending = []
+        self._pending_events[id(c)] = pending
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA foreign_keys=ON")
         try:
             yield c
             c.commit()
+            for project_id,event in pending:
+                payload=event["payload"]
+                log_event(event["event_type"],event_id=event["event_id"],project_id=project_id,
+                          **{key:payload[key] for key in ("task_id","worker_id","state") if key in payload})
+                if self.event_sink:
+                    try: self.event_sink(project_id,event)
+                    except Exception as exc:
+                        logging.getLogger("agentmesh.store").warning("Event delivery failed: %s",type(exc).__name__)
         except BaseException:
             c.rollback(); raise
-        finally: c.close()
+        finally:
+            self._pending_events.pop(id(c),None)
+            c.close()
 
     def event(self, c, project_id, kind, payload):
         event={"schema_version":1,"event_id":str(uuid.uuid4()),"event_type":kind,"project_id":project_id,"timestamp":now(),"payload":payload}
         c.execute("INSERT INTO events VALUES(?,?,?,?,?)", (event["event_id"], project_id, kind, json.dumps(payload), event["timestamp"]))
-        if self.event_sink:self.event_sink(project_id,event)
+        self._pending_events[id(c)].append((project_id,event))
 
     def create_project(self, name: str, root: str) -> dict:
         pid = str(uuid.uuid4())
@@ -93,29 +121,124 @@ class Store:
         with self.db() as c: return [dict(r) for r in c.execute("SELECT id,name,root,created_at FROM projects ORDER BY created_at DESC")]
 
     def register_worker(self, project_id: str, name: str, provider: str, capabilities: list[str]) -> dict:
+        if provider not in {"manual","simulated","codex","claude","antigravity"}:
+            raise ValueError("unknown worker type")
         wid = str(uuid.uuid4())
         with self.db() as c:
             if not c.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone(): raise KeyError("project not found")
-            c.execute("INSERT INTO workers VALUES(?,?,?,?,?,?,1)", (wid,project_id,name,provider,json.dumps(sorted(set(capabilities))),now()))
-            self.event(c,project_id,"worker.registered",{"worker_id":wid,"provider":provider})
-        return {"id":wid,"project_id":project_id,"name":name,"provider":provider,"capabilities":sorted(set(capabilities))}
+            c.execute("INSERT INTO workers(id,project_id,name,provider,capabilities,heartbeat,online) VALUES(?,?,?,?,?,?,1)", (wid,project_id,name,provider,json.dumps(sorted(set(capabilities))),now()))
+            self.event(c,project_id,"worker.created",{"worker_id":wid,"provider":provider})
+        return self.get_worker(project_id,wid)
 
     def list_workers(self, project_id: str) -> list[dict]:
         with self.db() as c:
-            rows=c.execute("SELECT w.*,t.id current_task_id,t.title current_task_title FROM workers w LEFT JOIN tasks t ON t.worker_id=w.id AND t.status IN ('ASSIGNED','RUNNING','CHECKPOINTING','VALIDATING') WHERE w.project_id=? ORDER BY w.name",(project_id,)).fetchall()
-            return [{"id":r["id"],"project_id":r["project_id"],"name":r["name"],"provider":r["provider"],"capabilities":json.loads(r["capabilities"]),"status":"online" if r["online"] else "offline","last_heartbeat":r["heartbeat"],"current_task_id":r["current_task_id"],"current_task_title":r["current_task_title"]} for r in rows]
+            rows=c.execute("SELECT w.*,t.id current_task_id,t.title current_task_title,t.status task_status FROM workers w LEFT JOIN tasks t ON t.worker_id=w.id AND t.status IN ('ASSIGNED','RUNNING','CHECKPOINTING') WHERE w.project_id=? AND w.deleted=0 ORDER BY w.name",(project_id,)).fetchall()
+            return [{"id":r["id"],"project_id":r["project_id"],"name":r["name"],"provider":r["provider"],"capabilities":json.loads(r["capabilities"]),"status":("offline" if not r["online"] else "busy" if r["current_task_id"] else "idle"),"last_heartbeat":r["heartbeat"],"current_task_id":r["current_task_id"],"current_task_title":r["current_task_title"]} for r in rows]
+
+    def get_worker(self, project_id, worker_id):
+        return next((w for w in self.list_workers(project_id) if w["id"]==worker_id), None)
+
+    def set_worker_online(self, project_id, worker_id, online):
+        with self.db() as c:
+            w=c.execute("SELECT * FROM workers WHERE id=? AND project_id=? AND deleted=0",(worker_id,project_id)).fetchone()
+            if not w: raise KeyError("worker not found")
+            if bool(w["online"]) != online:
+                c.execute("UPDATE workers SET online=? WHERE id=?",(int(online),worker_id))
+                if not online:
+                    self._release_worker_tasks(c,project_id,worker_id)
+                self.event(c,project_id,"worker.online" if online else "worker.offline",{"worker_id":worker_id})
+        return self.get_worker(project_id,worker_id)
+
+    def _release_worker_tasks(self,c,project_id,worker_id):
+        rows=c.execute("SELECT id,status,lease_token FROM tasks WHERE worker_id=? AND status IN ('ASSIGNED','RUNNING','CHECKPOINTING')",(worker_id,)).fetchall()
+        for row in rows:
+            state="READY" if row["status"]=="ASSIGNED" and not row["lease_token"] else "FAILED"
+            c.execute("UPDATE tasks SET status=?,worker_id=NULL,lease_token=NULL,lease_until=NULL,version=version+1 WHERE id=?",(state,row["id"]))
+            self.event(c,project_id,"task.updated",{"task_id":row["id"],"worker_id":worker_id,"state":state,"reason":"worker offline"})
+
+    def delete_worker(self,project_id,worker_id):
+        with self.db() as c:
+            w=c.execute("SELECT deleted FROM workers WHERE id=? AND project_id=?",(worker_id,project_id)).fetchone()
+            if not w: raise KeyError("worker not found")
+            if not w["deleted"]:
+                self._release_worker_tasks(c,project_id,worker_id)
+                c.execute("UPDATE workers SET online=0,deleted=1 WHERE id=?",(worker_id,))
+                self.event(c,project_id,"worker.deleted",{"worker_id":worker_id})
+        return {"worker_id":worker_id,"deleted":True}
 
     def deactivate_worker(self, project_id: str, worker_id: str):
+        return self.set_worker_online(project_id,worker_id,False)
+
+    def update_worker(self,project_id,worker_id,values):
+        if not values or not set(values)<={"name","capabilities"}: raise ValueError("invalid worker fields")
+        if "name" in values and not values["name"].strip(): raise ValueError("worker name is required")
         with self.db() as c:
-            r=c.execute("SELECT id FROM workers WHERE id=? AND project_id=?",(worker_id,project_id)).fetchone()
-            if not r: raise KeyError("worker not found")
-            c.execute("UPDATE workers SET online=0 WHERE id=?",(worker_id,))
-            active=c.execute("SELECT id FROM tasks WHERE worker_id=? AND status IN ('ASSIGNED','RUNNING','CHECKPOINTING')",(worker_id,)).fetchall()
-            for task in active:
-                c.execute("UPDATE tasks SET status='READY',worker_id=NULL,lease_token=NULL,lease_until=NULL,version=version+1 WHERE id=?",(task["id"],))
-                self.event(c,project_id,"task.reassigned",{"task_id":task["id"],"reason":"worker deactivated"})
-            self.event(c,project_id,"worker.disconnected",{"worker_id":worker_id})
-            return {"worker_id":worker_id,"status":"offline","reassigned":len(active)}
+            if not c.execute("SELECT 1 FROM workers WHERE id=? AND project_id=? AND deleted=0",(worker_id,project_id)).fetchone():
+                raise KeyError("worker not found")
+            for key,value in values.items():
+                c.execute(f"UPDATE workers SET {key}=? WHERE id=?",(json.dumps(sorted(set(value))) if key=="capabilities" else value,worker_id))
+            self.event(c,project_id,"worker.updated",{"worker_id":worker_id})
+        return self.get_worker(project_id,worker_id)
+
+    def assign_task(self,project_id,worker_id,task_id):
+        with self.db() as c:
+            w=c.execute("SELECT * FROM workers WHERE id=? AND project_id=? AND online=1 AND deleted=0",(worker_id,project_id)).fetchone()
+            if not w: raise ValueError("worker is unavailable")
+            t=c.execute("SELECT * FROM tasks WHERE id=? AND project_id=?",(task_id,project_id)).fetchone()
+            if not t: raise KeyError("task not found")
+            if t["status"]!="READY": raise ValueError("task is not ready")
+            if not set(json.loads(t["capabilities"]))<=set(json.loads(w["capabilities"])): raise ValueError("worker lacks required capabilities")
+            if c.execute("SELECT 1 FROM tasks WHERE worker_id=? AND status IN ('ASSIGNED','RUNNING','CHECKPOINTING')",(worker_id,)).fetchone():
+                raise ValueError("worker is busy")
+            c.execute("UPDATE tasks SET status='ASSIGNED',worker_id=?,lease_token=NULL,lease_until=NULL WHERE id=?",(worker_id,task_id))
+            self.event(c,project_id,"task.assigned",{"task_id":task_id,"worker_id":worker_id})
+            return self.task(c.execute("SELECT * FROM tasks WHERE id=?",(task_id,)).fetchone())
+
+    def dispatch_candidates(self):
+        with self.db() as c:
+            return [dict(r) for r in c.execute("""SELECT t.id,t.project_id,t.worker_id,w.provider,p.root
+                FROM tasks t JOIN workers w ON w.id=t.worker_id JOIN projects p ON p.id=t.project_id
+                WHERE t.status='ASSIGNED' AND t.lease_token IS NULL AND w.online=1 AND w.deleted=0
+                AND w.provider!='manual' ORDER BY t.created_at""")]
+
+    def recover_expired(self):
+        with self.db() as c:
+            rows=c.execute("SELECT id,project_id,worker_id,attempts,status FROM tasks WHERE status IN ('ASSIGNED','RUNNING','CHECKPOINTING') AND lease_until IS NOT NULL AND lease_until<?",(now(),)).fetchall()
+            for r in rows:
+                worker=c.execute("SELECT online,deleted FROM workers WHERE id=?",(r["worker_id"],)).fetchone()
+                state="ASSIGNED" if r["status"]=="ASSIGNED" and worker and worker["online"] and not worker["deleted"] and r["attempts"]<3 else "FAILED"
+                c.execute("UPDATE tasks SET status=?,worker_id=?,lease_token=NULL,lease_until=NULL,version=version+1 WHERE id=?",
+                          (state,r["worker_id"] if state=="ASSIGNED" else None,r["id"]))
+                self.event(c,r["project_id"],"task.lease_expired",{"task_id":r["id"],"worker_id":r["worker_id"],"state":state})
+
+    def dispatch_failed(self,task_id,worker_id,reason,version=None):
+        with self.db() as c:
+            query="SELECT project_id,status FROM tasks WHERE id=? AND worker_id=? AND status IN ('ASSIGNED','RUNNING','CHECKPOINTING')"
+            query += " AND version=?" if version is not None else " AND status='ASSIGNED' AND lease_token IS NULL"
+            r=c.execute(query,(task_id,worker_id,version) if version is not None else (task_id,worker_id)).fetchone()
+            if not r: return
+            c.execute("UPDATE tasks SET status='FAILED',lease_token=NULL,lease_until=NULL WHERE id=?",(task_id,))
+            self.event(c,r["project_id"],"task.failed",{"task_id":task_id,"worker_id":worker_id,"reason":reason})
+
+    def execution_event(self,task_id,worker_id,kind,details):
+        with self.db() as c:
+            r=c.execute("SELECT project_id,status,worker_id FROM tasks WHERE id=?",(task_id,)).fetchone()
+            if not r or r["worker_id"]!=worker_id or r["status"] not in {"RUNNING","CHECKPOINTING"}:
+                raise ValueError("task is no longer executing")
+            self.event(c,r["project_id"],kind,{"task_id":task_id,"worker_id":worker_id,**details})
+
+    def health_counts(self):
+        with self.db() as c:
+            workers=c.execute("SELECT count(*) FROM workers WHERE online=1 AND deleted=0").fetchone()[0]
+            counts=dict(c.execute("SELECT status,count(*) FROM tasks GROUP BY status").fetchall())
+        return {"active_workers":workers,"queued_tasks":counts.get("READY",0)+counts.get("ASSIGNED",0),
+                "running_tasks":counts.get("RUNNING",0)+counts.get("CHECKPOINTING",0)}
+
+    def task_events(self,project_id,task_id):
+        with self.db() as c:
+            rows=c.execute("SELECT * FROM events WHERE project_id=? ORDER BY created_at",(project_id,)).fetchall()
+        return [{"event_id":r["id"],"event_type":r["kind"],"timestamp":r["created_at"],"payload":json.loads(r["payload"])}
+                for r in rows if json.loads(r["payload"]).get("task_id")==task_id]
 
     def create_tasks(self, project_id: str, tasks: list[dict]) -> list[dict]:
         ids={x["key"]:str(uuid.uuid4()) for x in tasks}
@@ -137,33 +260,32 @@ class Store:
                 visiting.remove(k);done.add(k)
             for k in graph:visit(k)
             c.execute("UPDATE tasks SET status='READY' WHERE project_id=? AND NOT EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=tasks.id AND p.status!='COMPLETED')",(project_id,))
-            rows=c.execute("SELECT * FROM tasks WHERE project_id=? ORDER BY created_at",(project_id,)).fetchall()
+            rows=[c.execute("SELECT * FROM tasks WHERE id=?",(tid,)).fetchone() for tid in ids.values()]
         return [self.task(r) for r in rows]
 
     def task(self, r):
         return {"id":r["id"],"project_id":r["project_id"],"title":r["title"],"description":r["description"],"acceptance":r["acceptance"],"capabilities":json.loads(r["capabilities"]),"depends":json.loads(r["depends"]),"status":r["status"],"version":r["version"],"worker_id":r["worker_id"],"attempts":r["attempts"]}
 
     def claim(self, project_id: str, worker_id: str, lease_seconds=60, task_id: str | None=None):
+        self.recover_expired()
         token=str(uuid.uuid4()); expiry=datetime.now(timezone.utc)+timedelta(seconds=lease_seconds)
         with self.db() as c:
-            w=c.execute("SELECT * FROM workers WHERE id=? AND project_id=? AND online=1",(worker_id,project_id)).fetchone()
+            w=c.execute("SELECT * FROM workers WHERE id=? AND project_id=? AND online=1 AND deleted=0",(worker_id,project_id)).fetchone()
             if not w: raise KeyError("worker not registered")
             caps=set(json.loads(w["capabilities"]))
             c.execute("UPDATE workers SET heartbeat=? WHERE id=?",(now(),worker_id))
             self.event(c,project_id,"worker.heartbeat",{"worker_id":worker_id,"task_id":task_id})
-            expired=c.execute("SELECT id,attempts FROM tasks WHERE project_id=? AND status IN ('ASSIGNED','RUNNING','CHECKPOINTING') AND lease_until < ?",(project_id,now())).fetchall()
-            for old in expired:
-                next_state="FAILED" if old["attempts"] >= 3 else "READY"
-                c.execute("UPDATE tasks SET status=?,worker_id=NULL,lease_token=NULL,lease_until=NULL,version=version+1 WHERE id=?",(next_state,old["id"]))
-                self.event(c,project_id,"task.lease_expired",{"task_id":old["id"],"state":next_state})
-            query="SELECT t.* FROM tasks t WHERE t.project_id=? AND t.status='READY' AND NOT EXISTS(SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=t.id AND p.status!='COMPLETED')"
-            args=[project_id]
+            query="""SELECT t.* FROM tasks t WHERE t.project_id=? AND
+                (t.status='READY' OR (t.status='ASSIGNED' AND t.worker_id=? AND t.lease_token IS NULL))
+                AND NOT EXISTS(SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=t.id AND p.status!='COMPLETED')"""
+            args=[project_id,worker_id]
             if task_id:query+=" AND t.id=?";args.append(task_id)
             candidates=c.execute(query+" ORDER BY t.created_at",args).fetchall()
             for r in candidates:
                 if not set(json.loads(r["capabilities"])) <= caps: continue
+                if c.execute("SELECT 1 FROM tasks WHERE worker_id=? AND id!=? AND status IN ('ASSIGNED','RUNNING','CHECKPOINTING')",(worker_id,r["id"])).fetchone(): continue
                 version=r["version"]+1
-                changed=c.execute("UPDATE tasks SET status='ASSIGNED',worker_id=?,lease_token=?,lease_until=?,version=?,attempts=attempts+1 WHERE id=? AND status='READY' AND version=?",(worker_id,token,expiry.isoformat(),version,r["id"],r["version"]))
+                changed=c.execute("UPDATE tasks SET status='ASSIGNED',worker_id=?,lease_token=?,lease_until=?,version=?,attempts=attempts+1 WHERE id=? AND status=? AND version=?",(worker_id,token,expiry.isoformat(),version,r["id"],r["status"],r["version"]))
                 if changed.rowcount:
                     self.event(c,project_id,"task.assigned",{"task_id":r["id"],"worker_id":worker_id,"version":version})
                     out=c.execute("SELECT * FROM tasks WHERE id=?",(r["id"],)).fetchone()
@@ -180,8 +302,10 @@ class Store:
             if r["lease_until"] and r["lease_until"] < now(): raise PermissionError("assignment lease expired")
             if state not in TRANSITIONS[r["status"]]: raise ValueError(f"invalid transition {r['status']} -> {state}")
             c.execute("UPDATE tasks SET status=? WHERE id=? AND version=? AND lease_token=?",(state,task_id,version,token))
+            if state in {"VALIDATING","FAILED","CANCELLED","WAITING"}:
+                c.execute("UPDATE tasks SET lease_token=NULL,lease_until=NULL WHERE id=?",(task_id,))
             kind={"RUNNING":"task.started","FAILED":"task.failed","CANCELLED":"task.cancelled"}.get(state,"task.updated")
-            self.event(c,r["project_id"],kind,{"task_id":task_id,"state":state,"version":version})
+            self.event(c,r["project_id"],kind,{"task_id":task_id,"worker_id":worker_id,"state":state,"version":version})
     def review(self, task_id: str, decision: str):
         if decision not in {"approve","reject"}: raise ValueError("decision must be approve or reject")
         with self.db() as c:
@@ -357,6 +481,11 @@ class Store:
             if r["attempts"] >= 5: raise ValueError("task retry limit reached")
             waiting=c.execute("SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=? AND p.status!='COMPLETED' LIMIT 1",(task_id,)).fetchone()
             state="BLOCKED" if waiting else "READY"
-            c.execute("UPDATE tasks SET status=?,worker_id=NULL,lease_token=NULL,lease_until=NULL,version=version+1 WHERE id=?",(state,task_id))
+            worker=c.execute("SELECT * FROM workers WHERE id=? AND online=1 AND deleted=0",(r["worker_id"],)).fetchone()
+            busy=worker and c.execute("SELECT 1 FROM tasks WHERE worker_id=? AND status IN ('ASSIGNED','RUNNING','CHECKPOINTING')",(worker["id"],)).fetchone()
+            if not waiting and worker and not busy and set(json.loads(r["capabilities"]))<=set(json.loads(worker["capabilities"])):
+                state="ASSIGNED"
+            c.execute("UPDATE tasks SET status=?,worker_id=?,lease_token=NULL,lease_until=NULL,version=version+1 WHERE id=?",
+                      (state,worker["id"] if state=="ASSIGNED" else None,task_id))
             self.event(c,r["project_id"],"task.retried",{"task_id":task_id,"status":state})
             return {"task_id":task_id,"status":state}

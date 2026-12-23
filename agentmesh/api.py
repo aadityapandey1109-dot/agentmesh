@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import os
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -14,6 +15,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from .events import EventBus
+from .diagnostics import log_event
+from .scheduler import Scheduler
 from .providers import provider_info
 from .store import Store
 from .worktrees import WorktreeError, Worktrees
@@ -25,7 +28,21 @@ store = Store(DATA / "agentmesh.sqlite3")
 bus = EventBus()
 store.event_sink = bus.publish
 app = FastAPI(title="AgentMesh", version="0.2.0")
+scheduler = Scheduler(store, WORKTREE_ROOT)
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
+
+@app.middleware("http")
+async def request_diagnostics(request, call_next):
+    started=time.monotonic()
+    try:
+        response=await call_next(request)
+    except Exception as exc:
+        log_event("api.failed",method=request.method,error_type=type(exc).__name__)
+        raise
+    route=request.scope.get("route")
+    log_event("api.request",method=request.method,route=getattr(route,"path","unmatched"),
+              status=response.status_code,duration_ms=round((time.monotonic()-started)*1000,1))
+    return response
 
 
 def authorized(authorization: str | None = Header(default=None)):
@@ -38,13 +55,15 @@ def authorized(authorization: str | None = Header(default=None)):
 
 class ProjectIn(BaseModel): name: str = Field(min_length=1, max_length=120); root: str = Field(min_length=1)
 class WorkerIn(BaseModel): name: str = Field(min_length=1, max_length=120); provider: str; capabilities: list[str] = []
+class WorkerPatch(BaseModel): name: str | None = Field(default=None, min_length=1, max_length=120); capabilities: list[str] | None = None
 class TaskIn(BaseModel): key: str; title: str; description: str = ""; acceptance: str = ""; capabilities: list[str] = []; depends: list[str] = []
 class PlanIn(BaseModel): tasks: list[TaskIn] = Field(min_length=1)
-class ClaimIn(BaseModel): worker_id: str; lease_seconds: int = Field(default=60, ge=5, le=900)
+class ClaimIn(BaseModel): worker_id: str; lease_seconds: int = Field(default=60, ge=5, le=900); task_id: str | None = None
 class AssignIn(ClaimIn): task_id: str
 class TransitionIn(BaseModel): worker_id: str; lease_token: str; version: int; state: Literal["RUNNING", "CHECKPOINTING", "VALIDATING", "WAITING", "FAILED", "CANCELLED"]
 class CheckpointIn(BaseModel): worker_id: str; lease_token: str; version: int; branch: str | None = None; commit_hash: str | None = None; artifact: str = Field(max_length=10_000_000); sha256: str; summary: str = ""; changed_files: list[str] = []
 class HeartbeatIn(BaseModel): worker_id: str; lease_token: str; version: int; lease_seconds: int = Field(default=60, ge=5, le=900)
+class ProgressIn(HeartbeatIn): stage: Literal["execution started", "execution finished"]
 class ReviewIn(BaseModel): decision: Literal["approve", "reject"]
 class ManualCheckpointIn(BaseModel): branch: str; commit_hash: str; artifact: str = Field(max_length=10_000_000); sha256: str; summary: str = ""; changed_files: list[str] = []
 class TaskPatch(BaseModel): title: str | None = None; description: str | None = None; acceptance: str | None = None; capabilities: list[str] | None = None; depends: list[str] | None = None
@@ -52,7 +71,13 @@ class RestoreIn(BaseModel): checkpoint_id: str
 
 
 @app.on_event("startup")
-async def bind_events(): bus.bind(asyncio.get_running_loop())
+async def bind_events():
+    bus.bind(asyncio.get_running_loop())
+    scheduler.start()
+
+@app.on_event("shutdown")
+async def stop_scheduler():
+    await scheduler.stop()
 
 
 @app.get("/")
@@ -62,7 +87,9 @@ def dashboard():
 
 
 @app.get("/health")
-def health(): return {"status": "ok"}
+def health():
+    counts=store.health_counts()
+    return {"status":"ok","database":"connected","scheduler":"running" if scheduler.active else "stopped",**counts}
 
 
 @app.get("/api/providers", dependencies=[Depends(authorized)])
@@ -91,15 +118,38 @@ def get_project(project_id: str):
 def register(project_id: str, body: WorkerIn):
     try: return store.register_worker(project_id, body.name, body.provider, body.capabilities)
     except KeyError as e: raise HTTPException(404, str(e))
+    except ValueError as e: raise HTTPException(422, str(e))
 
 
 @app.get("/api/projects/{project_id}/workers", dependencies=[Depends(authorized)])
 def workers(project_id: str): return {"workers": store.list_workers(project_id)}
 
 
+@app.get("/api/projects/{project_id}/workers/{worker_id}", dependencies=[Depends(authorized)])
+def worker_details(project_id: str, worker_id: str):
+    worker=store.get_worker(project_id,worker_id)
+    if not worker: raise HTTPException(404,"worker not found")
+    return worker
+
+@app.patch("/api/projects/{project_id}/workers/{worker_id}", dependencies=[Depends(authorized)])
+def update_worker(project_id: str, worker_id: str, body: WorkerPatch):
+    try: return store.update_worker(project_id,worker_id,body.model_dump(exclude_none=True))
+    except KeyError as e: raise HTTPException(404,str(e))
+    except ValueError as e: raise HTTPException(422,str(e))
+
+@app.post("/api/projects/{project_id}/workers/{worker_id}/online", dependencies=[Depends(authorized)])
+def online_worker(project_id: str, worker_id: str):
+    try: return store.set_worker_online(project_id,worker_id,True)
+    except KeyError as e: raise HTTPException(404,str(e))
+
+@app.post("/api/projects/{project_id}/workers/{worker_id}/offline", dependencies=[Depends(authorized)])
+def offline_worker(project_id: str, worker_id: str):
+    try: return store.set_worker_online(project_id,worker_id,False)
+    except KeyError as e: raise HTTPException(404,str(e))
+
 @app.delete("/api/projects/{project_id}/workers/{worker_id}", dependencies=[Depends(authorized)])
-def deactivate_worker(project_id: str, worker_id: str):
-    try: return store.deactivate_worker(project_id, worker_id)
+def delete_worker(project_id: str, worker_id: str):
+    try: return store.delete_worker(project_id, worker_id)
     except KeyError as e: raise HTTPException(404, str(e))
 
 
@@ -137,14 +187,15 @@ def retry_task(task_id: str):
 
 @app.post("/api/projects/{project_id}/claim", dependencies=[Depends(authorized)])
 def claim(project_id: str, body: ClaimIn):
-    try: return {"task": store.claim(project_id, body.worker_id, body.lease_seconds)}
+    try: return {"task": store.claim(project_id, body.worker_id, body.lease_seconds, body.task_id)}
     except KeyError as e: raise HTTPException(404, str(e))
 
 
 @app.post("/api/projects/{project_id}/assign", dependencies=[Depends(authorized)])
 def assign(project_id: str, body: AssignIn):
-    try: return {"task": store.claim(project_id, body.worker_id, body.lease_seconds, body.task_id)}
+    try: return {"task": store.assign_task(project_id, body.worker_id, body.task_id)}
     except KeyError as e: raise HTTPException(404, str(e))
+    except ValueError as e: raise HTTPException(409,str(e))
 
 
 @app.post("/api/tasks/{task_id}/transition", dependencies=[Depends(authorized)])
@@ -169,6 +220,21 @@ def heartbeat(task_id: str, body: HeartbeatIn):
     try: return store.heartbeat(task_id, body.worker_id, body.lease_token, body.version, body.lease_seconds)
     except KeyError as e: raise HTTPException(404, str(e))
     except (PermissionError, ValueError) as e: raise HTTPException(409, str(e))
+
+@app.post("/api/tasks/{task_id}/progress", dependencies=[Depends(authorized)])
+def progress(task_id: str, body: ProgressIn):
+    try:
+        store.heartbeat(task_id,body.worker_id,body.lease_token,body.version,body.lease_seconds)
+        store.execution_event(task_id,body.worker_id,"task.progress",{"stage":body.stage})
+        return {"ok":True}
+    except KeyError as e: raise HTTPException(404,str(e))
+    except (PermissionError,ValueError) as e: raise HTTPException(409,str(e))
+
+@app.get("/api/tasks/{task_id}/logs", dependencies=[Depends(authorized)])
+def task_logs(task_id: str):
+    task=store.get_task(task_id)
+    if not task: raise HTTPException(404,"task not found")
+    return {"events":store.task_events(task["project_id"],task_id)}
 
 
 @app.get("/api/tasks/{task_id}/checkpoints/latest", dependencies=[Depends(authorized)])
@@ -288,6 +354,7 @@ async def project_stream(websocket: WebSocket, project_id: str):
     if not store.get_project(project_id):
         await websocket.close(code=4404, reason="project not found"); return
     queue = await bus.subscribe(project_id)
+    log_event("stream.connected",project_id=project_id)
     try:
         await websocket.send_json({"schema_version": 1, "event_type": "stream.ready", "project_id": project_id})
         receive = asyncio.create_task(websocket.receive())
@@ -307,4 +374,6 @@ async def project_stream(websocket: WebSocket, project_id: str):
             delivery.cancel()
             await asyncio.gather(receive, delivery, return_exceptions=True)
     except WebSocketDisconnect: pass
-    finally: await bus.unsubscribe(project_id, queue)
+    finally:
+        await bus.unsubscribe(project_id, queue)
+        log_event("stream.disconnected",project_id=project_id)

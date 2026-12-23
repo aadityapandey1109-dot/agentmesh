@@ -6,6 +6,17 @@ if (-not (Test-Path -LiteralPath $Python)) {
     throw 'Create the project virtual environment and install the package first. See INSTALLATION.md.'
 }
 if ($Port -lt 1 -or $Port -gt 65535) { throw 'Port must be between 1 and 65535.' }
+$Dashboard = Join-Path $ProjectRoot 'frontend\index.html'
+if (-not (Test-Path -LiteralPath $Dashboard)) { throw 'Dashboard file is missing.' }
+try {
+    $Existing = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 2
+} catch {
+    $Existing = $null
+}
+if ($Existing -and $Existing.status -eq 'ok') {
+    Write-Host "AgentMesh is already running at http://127.0.0.1:$Port"
+    return
+}
 if (-not $env:AGENTMESH_TOKEN) {
     $env:AGENTMESH_TOKEN = [Guid]::NewGuid().ToString('N')
     Write-Host "Temporary dashboard token: $env:AGENTMESH_TOKEN"

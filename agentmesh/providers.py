@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import shutil
 import subprocess
@@ -129,10 +130,22 @@ class SimulatedProvider(Provider):
         start=time.monotonic()
         if not work.is_dir(): raise ProviderError("workspace does not exist")
         if cancel and cancel.is_set(): return RunResult(self.name,None,"","",time.monotonic()-start,False,None,"cancelled after lease loss")
+        lines=task.splitlines()
+        options={line.split(":",1)[0].strip().lower():line.split(":",1)[1].strip()
+                 for line in lines if ":" in line and line.split(":",1)[0].strip().lower() in {"simulation","message"}}
+        mode=options.get("simulation","report").lower()
+        if mode not in {"report","echo","fail"}:
+            return RunResult(self.name,1,"","",time.monotonic()-start,False,None,"unknown simulation mode")
+        if mode=="fail":
+            return RunResult(self.name,1,"","",time.monotonic()-start,False,{"mode":mode},"requested simulated failure")
+        digest=hashlib.sha256(task.encode()).hexdigest()
+        result={"mode":mode,"digest":digest}
+        if mode=="echo": result["message"]=options.get("message","")[:1000]
         target=work/"agentmesh-simulation.md"
         if target.exists(): raise ProviderError("simulation fixture file already exists; preserving existing work")
-        target.write_text("# AgentMesh simulated worker\n\nThis deterministic file demonstrates a completed worker assignment.\n\nTask prompt digest: " + __import__("hashlib").sha256(task.encode()).hexdigest() + "\n",encoding="utf-8")
-        return RunResult(self.name,0,"simulated task completed","",time.monotonic()-start,False,{"mode":"deterministic"},None)
+        target.write_text("# AgentMesh simulated worker\n\nThis deterministic file demonstrates a completed worker assignment.\n\n" +
+                          json.dumps(result,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+        return RunResult(self.name,0,json.dumps(result,sort_keys=True),"",time.monotonic()-start,False,result,None)
 
 PROVIDERS={p.name:p for p in (CodexProvider(),ClaudeCodeProvider(),AntigravityProvider(),SimulatedProvider())}
 
