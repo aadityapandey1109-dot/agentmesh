@@ -12,11 +12,37 @@ AgentMesh is a local first, single machine coordinator for authorized coding wor
 - Worktree based checkpoint commits, secret heuristic, checkpoint preview/review, and restoration to a separate worktree.
 - No merge, push, deploy, LAN, or multi-device features.
 
-Provider adapters have fixture coverage. Live provider execution and the browser UI have not been verified in this environment. Check [BASELINE_TEST_REPORT.md](BASELINE_TEST_REPORT.md) for actual local checks and limitations.
+See [LOCAL_VERIFICATION_REPORT.md](LOCAL_VERIFICATION_REPORT.md) for Windows functional checks, browser verification and the limitations of the live Codex trial.
 
 ## Quick start
 
 See [INSTALLATION.md](INSTALLATION.md). In brief:
+
+### Windows PowerShell
+
+Install Python 3.11 or newer and Git, then run these commands from the repository root.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e '.[test]'
+.\scripts\start-agentmesh.ps1
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000) and enter the temporary token displayed in the terminal. The launcher uses an existing `AGENTMESH_TOKEN` environment variable if one is set. Press Ctrl+C to stop the coordinator.
+
+For a simulated task, register a simulated worker in the dashboard and run the following in a second terminal with the same token set in `AGENTMESH_TOKEN`.
+
+```powershell
+.\.venv\Scripts\python.exe -m agentmesh.worker --project PROJECT_ID --worker WORKER_ID --provider simulated --repository C:\path\to\test-repo --worktrees C:\path\outside-repo\worktrees --once
+```
+
+Run the local functional checks with the command below. Windows Git installations with short path limits may require a short, disposable pytest base directory. See [LOCAL_VERIFICATION_REPORT.md](LOCAL_VERIFICATION_REPORT.md) for the checks performed.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_local_flow.py tests/test_store.py -k 'local_flow or cycle_rejected or capability_mismatch'
+```
+
+### Other platforms
 
 ```sh
 python -m venv .venv
