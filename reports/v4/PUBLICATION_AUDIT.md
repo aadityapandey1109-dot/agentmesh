@@ -1,11 +1,33 @@
 # Publication audit
 
-The clean Cloud checkout verified `agentmesh_combined` at `bff6ed679836cedfafc4313971d30200b81ec804`, with tree `e62bddf6f9555b6ed0dd3ebe416cc47fe661b77c`. The default `main` branch was at `9224a241ec3eef6325b09a24d515a6e09841d47e`. The older local-only identifiers `874f247` and `af94caf` were absent from this checkout. The published branch contains the V3 implementation and reports, and the prior publication audit recorded that the unpublished V3 identifier had the same tree.
+## Remote state verified 24 December 2026
 
-GitHub already contained `codex/agentmesh-v4-release-blockers` at `1e7186e`, a descendant of V3. This checkpoint continued from that branch and pushed the requested commits there. The remote V3 and default branch tips were checked again after the code pushes.
+- Repository: `aadityapandey1109-dot/agentmesh` (public).
+- `agentmesh_combined` (V3): `bff6ed679836cedfafc4313971d30200b81ec804` — unchanged. The V4 development branch is a descendant of this commit.
+- `main` (default): `9224a241ec3eef6325b09a24d515a6e09841d47e` — unchanged.
+- `codex/agentmesh-v4-release-blockers`: advanced from `5f2deed` to **`5c4a9d1c0746c8ee5ba1e6c2b403469e4ecbffeb`**.
+- Local workspace note: `D:\AgentMesh` was a stale copy of the older `main` tree (`c6995a8`) with no repository metadata. It was left untouched. V4 work was done in a fresh clone at `D:\AgentMesh\agentmesh-v4` on branch `codex/agentmesh-v4-release-blockers`.
 
-- `6a7fd9d` fixes cross-platform CI commands and adds the Linux job.
-- `5c58001` adds safe project initialization, browser configuration, Vite process-tree cleanup and GitHub release-scope safeguards.
-- `bd3e514` closes SQLite migration backup handles, exercises exact CRLF checkpoint content and enables the enumerated CI artifacts.
+## Commit added in this checkpoint
 
-See the [branch history](https://github.com/aadityapandey1109-dot/agentmesh/commits/codex/agentmesh-v4-release-blockers/) and [CI audit](CI_VERIFICATION.md). No pull request, release or deployment was performed.
+`5c4a9d1` — `docs: verify V4 on native Windows with live Codex and GitHub delivery`
+
+Only report and evidence files changed. Product code is unchanged from the V4 implementation commit `bd3e514`:
+
+- `reports/v4/WINDOWS_VERIFICATION.md`, `TEST_RESULTS.md`, `GEMINI_LIVE_VERIFICATION.md`, `GITHUB_DELIVERY_VERIFICATION.md`, `SECURITY_REVIEW.md`, `REQUIREMENTS_GAP_MATRIX.md`, `RELEASE_READINESS.md`, `FINAL_REPORT.md`
+- `reports/mvp/REQUIREMENTS_MATRIX.md`, `FEATURE_STATUS.csv`, `PROGRESS.md`, `PROGRESS.json`, `PROGRESS_CHART.html`, `TEST_RESULTS.md`, `WINDOWS_VERIFICATION.md`, `FINAL_REPORT.md`, `RELEASE_READINESS.md`
+- New evidence logs: `windows-host-run-{1..5}.log`, `windows-host-smoke-{1..5}.log`, `windows-host-runs-summary.txt`, `live-codex-windows.log`, `live-github-delivery-windows.log`, `gemini-live-windows.log`, `gemini-probe-windows.err.txt`
+
+## Earlier V4 commits on the branch
+
+- `6a7fd9d` — portable CI commands and Linux job.
+- `5c58001` — safe project initialization, browser configuration, Vite process-tree cleanup, GitHub release-scope safeguards.
+- `bd3e514` — SQLite migration backup handles, CRLF checkpoint content, CI artifact enumeration.
+- `a3e08ec` — reviewed GitHub delivery and release verification.
+- `1e7186e`, `d35ac40`, `fc59dcb`, `5f2deed` — V4 evidence and documentation checkpoints.
+
+## CI
+
+Commit `5c4a9d1` triggered GitHub Actions run [51603462708](https://github.com/aadityapandey1109-dot/agentmesh/actions/runs/51603462708). Results are recorded in [CI_VERIFICATION.md](CI_VERIFICATION.md).
+
+No push to `agentmesh_combined` or `main` was made. No pull request, release, tag or deployment was created.
