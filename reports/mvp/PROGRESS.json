@@ -143,7 +143,7 @@
       "requirement": "Ollama execution",
       "implementation": "IMPLEMENTED",
       "verification": "BLOCKED",
-      "evidence": "Historical live local model pass. No Ollama executable or local service was available in this checkpoint."
+      "evidence": "Historical live local model pass. Ollama 0.40.25 installed; the server key could not be created in the read-only home directory."
     },
     {
       "id": 19,

@@ -16,7 +16,7 @@ id,requirement,implementation,verification,evidence
 15,Provider handoff and retry,IMPLEMENTED,FIXTURE,Explicit handoff uses a verified Git snapshot; external outage and provider failover were exercised with fixtures.
 16,Codex execution,IMPLEMENTED,BLOCKED,Historical live pass. Current signed-in CLI failed to initialize because its Cloud runtime could not write its state directory.
 17,Gemini execution,IMPLEMENTED,BLOCKED,Gemini CLI 0.74.1 was detected; the headless probe required authentication before a coding task could succeed.
-18,Ollama execution,IMPLEMENTED,BLOCKED,Historical live local model pass. No Ollama executable or local service was available in this checkpoint.
+18,Ollama execution,IMPLEMENTED,BLOCKED,Historical live local model pass. Ollama 0.40.25 installed; the server key could not be created in the read-only home directory.
 19,Generic CLI and manual contribution,PARTIAL,FIXTURE,Two real generic CLI subprocesses ran scripted tasks to build Notes. Full dashboard manual submission is incomplete.
 20,Preview and project tests,PARTIAL,PASSED,"Static and Vite previews, project tests, build and Chromium checks passed. Other project launchers remain incomplete."
 21,Persistence and restart,IMPLEMENTED,PASSED,"SQLite migration, worktree recovery and restart smoke."

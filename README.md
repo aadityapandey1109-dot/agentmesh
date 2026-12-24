@@ -67,6 +67,7 @@ git clone --branch codex/agentmesh-v4-release-blockers https://github.com/aadity
 cd agentmesh
 python3 -m venv .venv
 . .venv/bin/activate
+python -m pip install --upgrade pip
 python -m pip install -e '.[test]'
 export AGENTMESH_TOKEN="replace-with-a-long-random-secret"
 python -m agentmesh
@@ -80,6 +81,7 @@ Install Python 3.11+ and Git, then open PowerShell:
 git clone --branch codex/agentmesh-v4-release-blockers https://github.com/aadityapandey1109-dot/agentmesh.git
 cd agentmesh
 python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -e '.[test]'
 .\scripts\start-agentmesh.ps1
 ```

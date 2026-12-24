@@ -5,6 +5,7 @@ AgentMesh requires Python 3.11+, Git and a virtual environment.
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
+python -m pip install --upgrade pip
 python -m pip install -e '.[test]'
 export AGENTMESH_TOKEN="replace-with-a-long-random-secret"
 python -m agentmesh
@@ -45,6 +46,7 @@ Open a PowerShell session in the repository. Install Python 3.11 or newer and Gi
 
 ```powershell
 python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -e ".[test,monitoring]"
 .\scripts\start-agentmesh.ps1
 ```
