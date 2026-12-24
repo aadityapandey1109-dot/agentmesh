@@ -13,11 +13,15 @@ def contains_potential_secret(text: str) -> bool:
     return bool(_SENSITIVE_PATH.search(text) or any(pattern.search(text) for pattern in _PATTERNS))
 
 
-def child_environment(env=None):
-    """Keep the coordinator credential out of provider and project command environments."""
+_GITHUB_AUTH = {"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
+
+
+def child_environment(env=None, *, allow_github_auth=False):
+    """Pass the coordinator's GitHub credentials only to its delivery transport."""
+    excluded = {"AGENTMESH_TOKEN"} if allow_github_auth else {"AGENTMESH_TOKEN"} | _GITHUB_AUTH
     return {
         key: value
         for key, value in (os.environ if env is None else env).items()
-        if key.upper() != "AGENTMESH_TOKEN"
+        if key.upper() not in excluded
     }
 

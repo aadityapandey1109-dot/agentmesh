@@ -66,7 +66,10 @@ def authorized(authorization: str | None = Header(default=None)):
         raise HTTPException(401, "invalid coordinator token")
 
 
-class ProjectIn(BaseModel): name: str = Field(min_length=1, max_length=120); root: str = Field(min_length=1)
+class ProjectIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    root: str = Field(min_length=1)
+    initialize: bool = False
 class WorkerIn(BaseModel): name: str = Field(min_length=1, max_length=120); provider: str; capabilities: list[str] = []
 class WorkerPatch(BaseModel): name: str | None = Field(default=None, min_length=1, max_length=120); capabilities: list[str] | None = None
 class TaskIn(BaseModel): key: str; title: str; description: str = ""; acceptance: str = ""; capabilities: list[str] = []; depends: list[str] = []; priority: Literal["critical", "high", "normal", "low"] = "normal"; require_applied_dependencies: bool = False
@@ -155,7 +158,23 @@ def request_plan(project_id: str, body: RequestPlanIn):
 
 @app.post("/api/projects", dependencies=[Depends(authorized)])
 def create_project(body: ProjectIn):
-    root = Path(body.root).expanduser().resolve()
+    folder = Path(body.root).expanduser()
+    if body.initialize:
+        try:
+            folder.mkdir()
+        except FileExistsError as exc:
+            raise HTTPException(409, "Choose a new project folder. This path already exists.") from exc
+        except OSError as exc:
+            raise HTTPException(422, "Could not create the project folder. Check its parent and permissions.") from exc
+        root = folder.resolve()
+        try:
+            git(root, "init", "-b", "main", "--template=")
+            git(root, "-c", "user.name=AgentMesh", "-c", "user.email=agentmesh@localhost",
+                "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "Initialize project")
+        except (WorktreeError, OSError) as exc:
+            raise HTTPException(422, "The folder was created, but Git initialization failed. Check Git and choose another folder or register it after repair.") from exc
+    else:
+        root = folder.resolve()
     if not root.exists() or not root.is_dir(): raise HTTPException(422, "project root must be an existing directory")
     return store.create_project(body.name, str(root))
 

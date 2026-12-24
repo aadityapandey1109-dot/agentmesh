@@ -87,6 +87,8 @@ def test_prepare_confirm_verify_history_and_duplicate(mesh):
     assert client.post(delivery + "/branch", json={"name": "delivery/review", "confirmed": True}).status_code == 200
     (repo / "reviewed.txt").write_text("Reviewed material", encoding="utf-8")
     commit = client.post(delivery + "/commit", json={"paths": ["reviewed.txt"], "message": "Reviewed change", "confirmed": True}).json()
+    git(repo, "tag", "-am", "Local release marker", "local-only")
+    git(repo, "config", "push.followTags", "true")
     plan, endpoint = planner(client, pid)
     assert (plan["repository"], plan["branch"], plan["commit"]) == ("fixture/disposable", "delivery/review", commit["commit"])
     assert "reviewed.txt" in plan["changed"] and plan["state"] == "prepared"
@@ -96,6 +98,7 @@ def test_prepare_confirm_verify_history_and_duplicate(mesh):
     verified = client.post(endpoint, json={"confirmed": True}).json()
     assert verified["state"] == "verified"
     assert git(remote, "rev-parse", "refs/heads/delivery/review") == commit["commit"]
+    assert git(remote, "tag", "--list") == ""
     assert Store(store.path).delivery_plan(pid, plan["id"]) == verified
     assert client.post(endpoint, json={"confirmed": True}).json() == verified
     second_plan, next_endpoint = planner(client, pid)

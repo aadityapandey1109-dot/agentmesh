@@ -144,8 +144,11 @@ def test_worktrees_require_project_root_and_regular_paths(tmp_path):
     assert (repo / "index.html").is_file()
 
 
-def test_child_environment_omits_coordinator_credential():
-    assert child_environment({"AGENTMESH_TOKEN": "test-value", "PATH": "/fixture"}) == {"PATH": "/fixture"}
+def test_child_environment_omits_coordinator_and_github_credentials():
+    env = {"AGENTMESH_TOKEN": "test-value", "GH_TOKEN": "fixture", "github_token": "fixture", "PATH": "/fixture"}
+    assert child_environment(env) == {"PATH": "/fixture"}
+    assert child_environment(env, allow_github_auth=True) == {key: value for key, value in env.items()
+                                                              if key != "AGENTMESH_TOKEN"}
 
 
 def test_simulated_parallel_workflow(tmp_path, monkeypatch):

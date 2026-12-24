@@ -53,11 +53,11 @@ def safe_text(value):
 
 def network_environment():
     env = {
-        key: value for key, value in child_environment().items()
+        key: value for key, value in child_environment(allow_github_auth=True).items()
         if not key.upper().startswith(("GIT_TRACE", "GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))
         and key.upper() not in {
             "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG", "GIT_DIR", "GIT_WORK_TREE",
-            "GIT_CURL_VERBOSE", "GH_DEBUG", "DEBUG", "GH_REFRESH_LOG_PATH",
+            "GIT_CURL_VERBOSE", "GIT_SSL_NO_VERIFY", "GH_DEBUG", "DEBUG", "GH_REFRESH_LOG_PATH",
         }
     }
     env.update({"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "Never", "GH_PROMPT_DISABLED": "1"})
@@ -115,7 +115,8 @@ class GitHubDelivery:
     def _remote_command(self, root, *args, timeout=45):
         return self._command(
             ["git", "-C", str(root), "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-             "-c", "http.followRedirects=false", "-c", "credential.helper=",
+             "-c", "http.followRedirects=false", "-c", "http.sslVerify=true", "-c", "http.extraHeader=",
+             "-c", "credential.helper=", "-c", "push.pushOption=",
              "-c", "credential.https://github.com.helper=!gh auth git-credential",
              *args], timeout=timeout,
         )
@@ -218,8 +219,7 @@ class GitHubDelivery:
         self._scan_outgoing(root, commit, scan_base)
         # This checks the actual Git credential helper before issuing a plan.
         if remote_tip != commit:
-            self._remote_command(root, "push", "--dry-run", "--no-verify", "--porcelain", remote,
-                                 f"{commit}:refs/heads/{branch}")
+            self._push(root, remote, branch, commit, dry_run=True)
         changed = git(root, "show", "--format=", "--stat", commit)
         return {**access, "remote": remote, "branch": branch, "commit": commit, "remote_tip": remote_tip,
                 "subject": safe_text(git(root, "show", "-s", "--format=%s", commit)),
@@ -240,7 +240,7 @@ class GitHubDelivery:
         if before != plan["remote_tip"]:
             raise DeliveryError("remote_changed", "The GitHub branch changed. Review a new plan.")
         try:
-            self._remote_command(root, "push", "--porcelain", remote, f"{commit}:refs/heads/{branch}", timeout=90)
+            self._push(root, remote, branch, commit)
         except DeliveryError as exc:
             if not exc.uncertain:
                 raise
@@ -258,6 +258,13 @@ class GitHubDelivery:
         if after != commit:
             raise DeliveryError("verification_pending", "The approved commit was not observed on GitHub. Retry verification.", uncertain=True)
         return {"commit": commit, "already_present": False}
+
+    def _push(self, root, remote, branch, commit, *, dry_run=False):
+        options = ["--porcelain", "--no-verify", "--no-follow-tags", "--recurse-submodules=no"]
+        if dry_run:
+            options.append("--dry-run")
+        self._remote_command(root, "push", *options, remote, f"{commit}:refs/heads/{branch}",
+                             timeout=45 if dry_run else 90)
 
 
 def valid_commit(commit):

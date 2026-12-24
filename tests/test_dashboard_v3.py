@@ -7,7 +7,7 @@ from test_scheduler import mesh
 
 
 @pytest.mark.skipif(os.environ.get("AGENTMESH_BROWSER_SMOKE") != "1", reason="Browser smoke is opt-in")
-def test_dashboard_request_and_resource_controls(mesh):
+def test_dashboard_request_and_resource_controls(mesh, tmp_path):
     from playwright.sync_api import sync_playwright
 
     request, project, _, _, _ = mesh
@@ -35,5 +35,13 @@ def test_dashboard_request_and_resource_controls(mesh):
             page.get_by_text("Scheduled executions", exact=False).wait_for()
             page.locator("#closeModal").click()
             assert len(request(f"/api/projects/{project}/tasks")["tasks"]) == 3
+            new_repo = tmp_path / "New project café"
+            page.locator("#newProject").click()
+            page.locator("#pname").fill("New project")
+            page.locator("#proot").fill(str(new_repo))
+            page.locator("#projectSetup").select_option("initialize")
+            page.locator("#saveModal").click()
+            page.locator("#project").get_by_role("option", name="New project").wait_for(state="attached")
+            assert (new_repo / ".git" / "HEAD").read_text(encoding="ascii").strip() == "ref: refs/heads/main"
         finally:
             browser.close()

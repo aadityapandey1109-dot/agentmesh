@@ -162,6 +162,7 @@ def test_vite_preview_when_available(tmp_path):
         assert first["kind"] == "vite" and http_check(first["url"])["status"] == "passed"
         assert previews.start(pid, root)["pid"] == first["pid"]
         previews.stop(pid)
+        assert http_check(first["url"])["status"] == "failed"
         second = previews.start(pid, root)
         assert http_check(second["url"])["status"] == "passed"
     finally:
@@ -233,7 +234,7 @@ def test_live_codex_calculator(project):
         if os.environ.get("AGENTMESH_LIVE_CALCULATOR_BROWSER") == "1":
             from playwright.sync_api import sync_playwright
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch()
+                browser = playwright.chromium.launch(executable_path=os.getenv("PLAYWRIGHT_BROWSER_PATH"))
                 try:
                     page = browser.new_page()
                     assert page.goto(preview["url"]).ok

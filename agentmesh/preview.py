@@ -17,6 +17,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+from .providers import stop_process_tree
 from .security import child_environment, contains_potential_secret
 
 
@@ -97,7 +98,7 @@ class Previews:
                     args.append("--")
                 args += ["--host", "127.0.0.1", "--port", str(port), "--strictPort"]
                 process = subprocess.Popen(args, cwd=root, env=child_environment(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                           text=True, encoding="utf-8", errors="replace")
+                                           text=True, encoding="utf-8", errors="replace", start_new_session=os.name != "nt")
                 def collect():
                     for line in process.stdout:
                         logs.append(line.rstrip())
@@ -109,8 +110,7 @@ class Previews:
                         break
                     time.sleep(.25)
                 else:
-                    if process.poll() is None:
-                        process.terminate()
+                    stop_process_tree(process)
                     self.store.save_project_run(project_id, "preview", {"state": "failed", "logs": list(logs)})
                     raise ValueError("Preview failed to start: " + "\n".join(logs)[-2000:])
                 item = {"process": process, "pid": process.pid, "url": url, "kind": "vite", "logs": logs}
@@ -149,17 +149,8 @@ class Previews:
                 if "server" in item:
                     item["server"].shutdown()
                     item["server"].server_close()
-                if "process" in item and item["process"].poll() is None:
-                    if os.name == "nt":
-                        subprocess.run(["taskkill", "/PID", str(item["process"].pid), "/T", "/F"],
-                                       capture_output=True, timeout=10)
-                    else:
-                        item["process"].terminate()
-                    try:
-                        item["process"].wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        item["process"].kill()
-                        item["process"].wait()
+                if "process" in item:
+                    stop_process_tree(item["process"])
                 self.store.save_project_run(project_id, "preview", {"state": "stopped", "kind": item["kind"], "logs": list(item["logs"])})
             return self.status(project_id)
 
@@ -270,13 +261,16 @@ def verify_project(root, previews, project_id):
         else:
             try:
                 with sync_playwright() as playwright:
-                    if not Path(playwright.chromium.executable_path).is_file():
+                    executable = os.getenv("PLAYWRIGHT_BROWSER_PATH") or playwright.chromium.executable_path
+                    if not Path(executable).is_file():
                         results["browser"] = {"status": "not_run", "message": "Install Playwright Chromium to run browser checks."}
                         return results
-                    browser = playwright.chromium.launch()
-                    page = browser.new_page()
-                    response = page.goto(previews.status(project_id)["url"], wait_until="load", timeout=15000)
-                    browser.close()
+                    browser = playwright.chromium.launch(executable_path=os.getenv("PLAYWRIGHT_BROWSER_PATH"))
+                    try:
+                        page = browser.new_page()
+                        response = page.goto(previews.status(project_id)["url"], wait_until="load", timeout=15000)
+                    finally:
+                        browser.close()
                 if response is None or not response.ok:
                     results["browser"] = {"status": "failed", "message": "Chromium did not receive a successful page response."}
                 else:
