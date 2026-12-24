@@ -65,10 +65,14 @@ Tests cover success with an intermediate error, incomplete turn, terminal failur
 
 ### Verification on this checkpoint
 
-- Targeted tests (`test_working_mesh_ports.py`, `test_provider_results.py`, `test_v1_acceptance.py`): **18 passed, 1 skipped** (Windows symlink fixture), 0 failed.
+All runs on the native Windows 11 host, commit `323374e`.
+
+- New tests `tests/test_working_mesh_ports.py`: **8 passed, 0 failed** (included in the targeted run below).
+- Targeted tests (`test_working_mesh_ports.py`, `test_provider_results.py`, `test_v1_acceptance.py`): **18 passed, 1 skipped** (Windows symlink fixture), 0 failed in 70.66 s (re-run on 24 December 2026).
 - Full suite on native Windows 11 with Chromium and Vite fixtures: **67 passed, 5 skipped, 0 failed** in 221.78 s (was 59 passed / 5 skipped before the 8 new tests).
 - Live Codex calculator task with the signed-in Codex CLI: **passed** in 79.55 s using the new executable resolution, capability probe and completed-turn validation.
-- Store smoke suite: run after commit in the same verification step; see below.
+- Store smoke suite (`smoke_store.py`): **15 passed, 0 failed** in 12.31 s.
+- `compileall`: passed.
 - Known behavior change: a Codex stream without `item.completed` (agent message) and `turn.completed` now fails with a redacted diagnostic instead of being treated as success. The old Windows fake-wrapper test only checked raw stdout and still passes, but its fake output would now be rejected by the worker.
 
 ## Staged integration plan for the deferred items
