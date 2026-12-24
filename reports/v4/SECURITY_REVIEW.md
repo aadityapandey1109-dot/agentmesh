@@ -10,3 +10,11 @@
 | Installation and persistence | SQLite pre-v7 backup and old delivery history preservation were tested. Wheel contains a single packaged dashboard. | Current Windows V4 process handling and an independent security/dependency audit are still pending. |
 
 Verification is a defensive source and behavior review. No independent penetration test or vulnerability scan was run.
+
+## Cloud checkpoint
+
+- Project creation reserves a new path before Git initialization and rejects an existing path. The API and Chromium tests cover existing-file preservation and worktree-ready initialization in a path with spaces and Unicode.
+- The GitHub transport sends the reviewed branch ref only, bypasses local push hooks, disables tag and submodule sends, requires HTTPS certificate verification and discards configured extra HTTP headers. Its environment keeps GitHub credentials out of provider, preview and ordinary Git subprocesses. Confirmed retries still use the saved candidate and require remote SHA readback.
+- Vite previews now stop the process group on Unix and use the existing process-tree shutdown path on Windows. A Linux test reproduced an orphaned server before the fix and asserts that the old port stops responding after the fix.
+- SQLite migration backup connections close deterministically. On Windows the prior connections held the original database file open until garbage collection. The checkpoint fixture verifies exact CRLF preservation.
+- Trusted local scripts and configured generic executables continue to run under the local user's permissions. App delivery still relies on the operator's GitHub CLI and credential store. The filter and code review provide bounded coverage. Independent assessment, abrupt Windows parent-process loss, and authenticated remote publication remain open.

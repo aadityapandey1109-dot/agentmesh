@@ -1,13 +1,13 @@
 # CI verification
 
-| Check | Published V3 evidence | V4 configuration |
-| --- | --- | --- |
-| Python and dependencies | Windows setup, package dependency and Chromium install steps passed | Use a project virtual environment on both platforms |
-| Backend + dashboard | Windows integration suite reported 41 passes, including browser smoke | Run pytest with Chromium and produce JUnit XML |
-| Launcher | Two Windows failures because the expected project venv was absent | Create that venv and add a true PowerShell startup/restart regression |
-| Store smoke | Skipped after failed V3 tests | Independent step runs after a preceding failure when Python is configured |
-| Frontend and packaging | No separate syntax or wheel checks in V3 workflow | Compile Python, check dashboard JavaScript with Node, build wheel and inspect its dashboard asset |
-| Artifact handling | No evidence upload step in V3 | Preserve wheel, JUnit XML and smoke log even on failure |
-| OS jobs | Windows failed; macOS job cancelled | Windows and macOS matrix retained, plus a trigger for the isolated V4 branch |
+Verified implementation `bd3e5143098cdb3f83ad7e1b266bdd0cfda804ad` through the [published GitHub Actions run](https://github.com/aadityapandey1109-dot/agentmesh/actions/runs/51556874064).
 
-Actual run: [V3 Actions result](https://github.com/aadityapandey1109-dot/agentmesh/actions/runs/51410626848). V4's GitHub Actions jobs have not run because the V4 branch has not been published. Local macOS runs and the locally installed wheel are tracked separately in [test results](TEST_RESULTS.md). None of the original Windows assertions were weakened.
+| Job | Result | Pytest | Store smoke |
+| --- | --- | --- | --- |
+| [Windows](https://github.com/aadityapandey1109-dot/agentmesh/actions/runs/51556874064/job/159342140247) | Passed | 58 passed, 6 skipped | 15 passed |
+| [Ubuntu](https://github.com/aadityapandey1109-dot/agentmesh/actions/runs/51556874064/job/159342140781) | Passed | 54 passed, 10 skipped | 15 passed |
+| [macOS](https://github.com/aadityapandey1109-dot/agentmesh/actions/runs/51556874064/job/159342140794) | Queued at evidence collection | Pending | Pending |
+
+The workflow installs into the project venv, installs Chromium, compiles Python, checks UTF-8 dashboard JavaScript with Node, verifies the wheel asset, and runs integration and store smoke suites. GitHub confirms two nonempty published evidence archives with JUnit XML, smoke logs and wheels. The Windows trace and fixed causes are in the [Windows audit](WINDOWS_VERIFICATION.md).
+
+The earlier V4 publication failed before its integration suite at the Windows syntax stage. The first CI repair let it reach the integration and packaging checks. Its remaining store smoke failures isolated the Windows lock and newline cases. The workflow now explicitly includes the expected files from its hidden output directory so the artifact action retains them.

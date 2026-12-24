@@ -1,24 +1,28 @@
 # V4 test results
 
-Implementation commit `02e145b`, macOS arm64, Python 3.14.7 and Chromium. The V3 local baseline before changes was 40 passed and 7 skipped. Each V4 run used a fresh pytest process and a separate store smoke process.
+Implementation `bd3e514` was tested on Linux x86_64 with Python 3.12.14, Git 2.56.1, Chromium and Vite 7.3.8 on December 24, 2026. Each test invocation used a new pytest process, independent databases and fixture Git repositories. Each store smoke suite ran in a separate process.
 
-Commands: `AGENTMESH_BROWSER_SMOKE=1 python -m pytest -q -rs --disable-warnings` and `PYTHONPATH=. python tests/smoke_store.py`.
+| Run | Result | Skipped | Pytest time | Smoke passed |
+| --- | --- | ---: | ---: | ---: |
+| 1 · Initial | 56 passed, 0 failed | 8 | 31.07 s | 15 |
+| 2 · Independent repeat | 56 passed, 0 failed | 8 | 31.58 s | 15 |
+| 3 · Persistence and restart | 56 passed, 0 failed | 8 | 28.17 s | 15 |
+| 4 · Failure and recovery | 56 passed, 0 failed | 8 | 27.88 s | 15 |
+| 5 · Final regression | 56 passed, 0 failed | 8 | 28.93 s | 15 |
 
-| Run | Purpose | Passed | Failed | Skipped | Pytest seconds | Smoke passed | Logs |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| 1 | Initial | 53 | 0 | 10 | 30.97 | 15 | [pytest](run-1-pytest.log) · [smoke](run-1-smoke.log) |
-| 2 | Independent repeat | 53 | 0 | 10 | 29.02 | 15 | [pytest](run-2-pytest.log) · [smoke](run-2-smoke.log) |
-| 3 | Persistence and restart | 53 | 0 | 10 | 29.6 | 15 | [pytest](run-3-pytest.log) · [smoke](run-3-smoke.log) |
-| 4 | Failure and recovery | 53 | 0 | 10 | 29.51 | 15 | [pytest](run-4-pytest.log) · [smoke](run-4-smoke.log) |
-| 5 | Final regression | 53 | 0 | 10 | 29.78 | 15 | [pytest](run-5-pytest.log) · [smoke](run-5-smoke.log) |
+Run `python -m pytest -q -rs --disable-warnings` with `AGENTMESH_BROWSER_SMOKE=1`, `PLAYWRIGHT_BROWSER_PATH` pointing to Chromium and paths to Vite and a disposable calculator fixture supplied with `AGENTMESH_VITE_CLI` and `AGENTMESH_CALCULATOR_SOURCE`. Run `python -m unittest discover -s tests -p smoke_store.py -v` for the store suite. The eight skips comprise four Windows-required checks and four opt-in live integrations. The full suites included persistence and failure recovery cases in every repetition.
 
-## Separate live and blocked checks
+## End-to-end project
 
-- [Codex](live-codex.log) · 1 passed. A signed-in CLI added a C clear shortcut to a disposable calculator. AgentMesh checkpointed, approved, applied, previewed and committed the change. Chromium verified both addition and the new keyboard shortcut.
-- [Ollama](live-ollama.log) · 1 passed. The installed qwen2.5:3b model created the expected file and an isolated checkpoint.
-- [Gemini](GEMINI_LIVE_VERIFICATION.md) · Blocked. No CLI or headless credential configuration.
-- [GitHub](GITHUB_DELIVERY_VERIFICATION.md) · The AgentMesh route is covered by a GitHub account/transport fixture with real local Git refs. Live authenticated delivery is blocked.
-- [Windows](WINDOWS_VERIFICATION.md) · Published V3 real run had 41 passes and two launcher failures. V4 runtime requires a fresh Windows run.
-- [Wheel installation](wheel-install.log) · The wheel was installed outside the source checkout. Coordinator startup, the packaged dashboard and the local bearer auth boundary passed.
+The coordinator initialized a Git project called Local Notes in a path containing spaces and Unicode. The HTTP API expanded the request into frontend, backend and dependency-gated verification tasks. Two deterministic generic CLI subprocesses overlapped in separate worktrees with tracked README context. The project used a Vite middleware API and a browser form.
 
-Ten skips in each macOS suite: four Windows-only checks, optional Vite and legacy calculator fixtures, and four opt-in live checks (Codex, Ollama, Gemini and GitHub). Live tests are reported separately. Five framework deprecation warnings were present per run.
+We rejected a frontend checkpoint, then inspected and approved a fresh attempt. We applied and committed the reviewed frontend and backend changes individually. The first verification attempt failed against uncommitted prerequisite edits. After a reviewed local commit, the retry ran two Node tests, wrote verification evidence, and passed review and application. Vite built and served the app. Chromium submitted a note and read it again after reloading the page. The original project had a clean working tree after the reviewed commits. An unconfirmed delivery was refused, and a coordinator restart retained all tasks, checkpoints and three delivery history entries. The demo stores notes in memory for the lifetime of its preview server.
+
+## Hosted and provider checks
+
+- [Windows and Ubuntu](CI_VERIFICATION.md) passed the published CI implementation. The Windows launcher, filesystem and process scope is in the [Windows report](WINDOWS_VERIFICATION.md).
+- The wheel installed outside the checkout. The loopback scheduler, dashboard asset and bearer-authenticated API responded successfully.
+- [Gemini](GEMINI_LIVE_VERIFICATION.md) · CLI installed and detected. The actual opt-in task failed at the provider authentication prerequisite.
+- Codex · The real worker reached the signed-in CLI. Its app server could not initialize because the runtime state directory was read-only. Expanded runtime access was denied. Earlier V4 live evidence is preserved in [the historical run](live-codex.log).
+- Ollama · No installed CLI or reachable local service. Earlier V4 live evidence is preserved in [the historical run](live-ollama.log).
+- [GitHub](GITHUB_DELIVERY_VERIFICATION.md) · Live account and permission checks passed. The test fixture covered confirmation, retries and reference readback. GitHub denied disposable-repository creation, blocking a full live push through AgentMesh.

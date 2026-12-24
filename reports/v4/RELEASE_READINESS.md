@@ -2,8 +2,8 @@
 
 **BUILDABLE WITH BLOCKERS**
 
-The V4 package builds and serves the dashboard and authenticated API when installed outside the source checkout. Five independent macOS runs each passed 53 pytest cases and all 15 smoke checks with 10 pytest skips. Chromium exercised the dashboard, and separate live Codex and Ollama tests used disposable projects.
+The wheel installed and served the dashboard and authenticated API from outside the checkout. Five independent Linux runs each passed 56 pytest cases and 15 smoke checks. Hosted Windows and Ubuntu verification passed. AgentMesh built and reviewed a disposable full-stack Notes project using two deterministic generic CLI workers. Chromium exercised the app through its backend and the coordinator recovered its state after restart.
 
-V4 fixes the setup mismatch identified in the published V3 Windows run, but the V4 Windows job has not run. Gemini live execution lacked an installed, authenticated CLI. AgentMesh's GitHub workflow is implemented and exercised across authorization, confirmation, retries and receipt generation with a disposable bare remote and a fixture GitHub boundary. There was no live authenticated external GitHub delivery.
+Live Gemini coding is blocked by headless authentication. Live GitHub access validation succeeded, but the integration account cannot create the disposable remote needed for the app's confirmed push and independent SHA receipt. The test using a bare remote exercised that path with a fixture transport. The Cloud Codex runtime could not write its CLI state directory, and Ollama was unavailable in the selected runtime. Historical live Codex and Ollama passes are preserved in the prior V4 reports.
 
-The [requirements matrix](REQUIREMENTS_GAP_MATRIX.md) separates implemented behavior from external verification. V4 stays on its local branch until explicitly approved for publication. No release has been made.
+The [requirements gap matrix](REQUIREMENTS_GAP_MATRIX.md) and [MVP progress](../mvp/PROGRESS.md) track further feature work. The development branch was pushed. No release was made.

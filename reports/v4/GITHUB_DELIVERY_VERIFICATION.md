@@ -15,3 +15,11 @@ The HTTP tests exercised the real AgentMesh endpoints, durable SQLite plans, rea
 **Live GitHub remains blocked.** No authenticated GitHub CLI was available on this machine. No disposable GitHub repository, credential context or explicit V4 live-push approval was supplied. External publication of V3 through the ChatGPT GitHub connector is separate from this application feature.
 
 The opt-in live test is guarded by `AGENTMESH_LIVE_GITHUB_REPO` and `AGENTMESH_APPROVE_DISPOSABLE_PUSH=1`. It uses an explicitly approved disposable HTTPS remote, creates a unique test branch in a disposable local project, and verifies the remote receipt through AgentMesh. The test refuses the production AgentMesh repository.
+
+## Cloud checkpoint
+
+The authenticated GitHub CLI was available in this checkpoint. AgentMesh's real `GitHubDelivery.access` resolved the signed-in account and read repository write permissions on the existing AgentMesh repository. Both GitHub CLI and REST repository creation were tried for the authorized private disposable fixture. GitHub returned `Resource not accessible by integration` (HTTP 403). No suitable disposable remote was present, so authenticated push and remote receipt through the app remain blocked.
+
+The regression suite exercised confirmed publication and SHA readback against a real bare Git repository through the fixture transport. It also verified that a local annotated tag stays local even if Git's configuration enables sending tags. GitHub credentials are now excluded from worker and project-command environments. Only the GitHub delivery subprocess receives the GitHub authentication environment.
+
+Development-branch publication was issued separately through Git and independently verified. It provides branch and CI evidence for this checkpoint.

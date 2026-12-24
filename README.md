@@ -6,15 +6,13 @@ The current API reports version **2.6**. SQLite schema **v7** adds reviewed GitH
 
 ## Current checkpoint
 
-The local [V4 release blocker audit](reports/v4/FINAL_REPORT.md) records current Windows CI evidence, provider verification and the new GitHub delivery workflow.
-
-Start with the [V3 build report](reports/v3/FINAL_REPORT.md), [what remains](reports/v3/REQUIREMENTS_GAP_MATRIX.md), and [verification results](reports/v3/TEST_RESULTS.md). The [progress chart](reports/v3/PROGRESS_CHART.html) separates requirements audited from acceptance criteria met.
+The [V4 handoff](reports/v4/FINAL_REPORT.md) records the published branch, verification results, and remaining blockers. The [MVP progress chart](reports/mvp/PROGRESS_CHART.html) tracks implementation and verification coverage. Earlier results are in the [V3 build report](reports/v3/FINAL_REPORT.md).
 
 ## What it does
 
 ### Projects and task planning
 
-- Register an existing local Git repository as a project.
+- Register an existing local Git repository or initialize a new project in a folder that does not exist yet.
 - Create task plans with a unique key, title, description, acceptance criteria, required capabilities, and dependencies on other tasks in the same plan.
 - Set each task priority to `critical`, `high`, `normal`, or `low`. Tasks with higher priority are considered first while preserving creation order among equal priorities.
 - Edit tasks before execution, cancel active work, retry failed or blocked tasks, and inspect task status, activity, results, and worker logs.
@@ -65,7 +63,7 @@ AgentMesh does not provide an OS-level sandbox for provider processes. Provider 
 ### macOS and Linux
 
 ```sh
-git clone --branch agentmesh_combined https://github.com/aadityapandey1109-dot/agentmesh.git
+git clone --branch codex/agentmesh-v4-release-blockers https://github.com/aadityapandey1109-dot/agentmesh.git
 cd agentmesh
 python3 -m venv .venv
 . .venv/bin/activate
@@ -79,7 +77,7 @@ python -m agentmesh
 Install Python 3.11+ and Git, then open PowerShell:
 
 ```powershell
-git clone --branch agentmesh_combined https://github.com/aadityapandey1109-dot/agentmesh.git
+git clone --branch codex/agentmesh-v4-release-blockers https://github.com/aadityapandey1109-dot/agentmesh.git
 cd agentmesh
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e '.[test]'

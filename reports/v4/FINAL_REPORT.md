@@ -1,17 +1,22 @@
-# AgentMesh V4 handoff
+# AgentMesh V4 checkpoint
 
-## Delivered locally
+**BUILDABLE WITH BLOCKERS**
 
-- Preserved V3 and created `codex/agentmesh-v4-release-blockers` from published V3 commit `bff6ed6`.
-- Diagnosed and addressed the Windows CI environment mismatch, added a PowerShell launch and restart test for paths containing spaces and Unicode, and prepared CI evidence artifacts.
-- Added app-owned GitHub branch delivery with CLI account checks, exact commit confirmation, validation against changed targets, verified remote receipts, duplicate prevention, and retry after a network interruption.
-- Added Gemini readiness details and an opt-in execution test. Packaged the dashboard inside the wheel and verified installed startup.
-- Reused the existing coordinator, database, scheduler, worktrees and upstream-inspired adapters. No competing runtime or scheduler was added.
+The implementation is on the [V4 branch](https://github.com/aadityapandey1109-dot/agentmesh/tree/codex/agentmesh-v4-release-blockers). The [publication audit](PUBLICATION_AUDIT.md) identifies the commits and verified V3 and default branch refs. The implementation tested in this report is `bd3e514`.
 
-Implementation commit: `02e145b` on the separate local V4 branch. The wheel is available in the workspace outputs as `agentmesh-v4-dist/agentmesh-0.1.0-py3-none-any.whl`.
+## Completed
 
-## What ran and what remains
+- Added safe Git project creation through the dashboard and API. Existing directories are preserved.
+- Fixed Vite process-tree shutdown, Chromium discovery, Windows SQLite backup handle cleanup, checkpoint newline coverage and CI evidence uploads.
+- Limited GitHub publication to the approved branch and kept coordinator GitHub credentials out of worker and project-command environments.
+- Independently ran five Linux suites with Chromium, Vite and a disposable calculator, and verified the installed package outside the checkout. Windows and Ubuntu GitHub jobs passed.
+- Used AgentMesh to build and verify a full-stack Notes application with two deterministic generic CLI workers. Reviewed, rejected, retried and applied real Git changes. The final app passed its tests and Chromium interaction, and coordinator state survived restart.
 
-The [test results](TEST_RESULTS.md) record five independent local runs, an actual calculator enhancement with Codex verified in Chromium, and a separate live Ollama task. The [MVP progress](../mvp/PROGRESS.md) measures implementation and verification separately.
+## Remaining
 
-The release decision is **BUILDABLE WITH BLOCKERS**. The next release checks are V4 Windows CI, live Gemini with authorized local credentials, and application GitHub delivery to an expressly approved disposable GitHub repository. The main V3 branch is unchanged by this work. No V4 push, pull request or release was performed.
+- Live Gemini needs authorized headless authentication and an eligible model.
+- End-to-end authenticated push from AgentMesh needs a disposable GitHub repository writable by its CLI session. Read-only account and access validation passed.
+- The current Cloud runtime blocked live Codex execution, and Ollama was unavailable. Provider evidence and open engineering criteria are tracked in the [MVP requirements matrix](../mvp/REQUIREMENTS_MATRIX.md).
+- [CI verification](CI_VERIFICATION.md) records operating-system coverage. The [security review](SECURITY_REVIEW.md) lists the remaining containment and independent audit work.
+
+Use [test results](TEST_RESULTS.md) for evidence, [release readiness](RELEASE_READINESS.md) for the decision, and [MVP progress](../mvp/PROGRESS.md) for the next checkpoint. No pull request or release was created.

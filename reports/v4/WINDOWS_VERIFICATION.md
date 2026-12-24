@@ -1,16 +1,12 @@
 # Windows verification
 
-## Published V3 evidence
+The [hosted Windows job](https://github.com/aadityapandey1109-dot/agentmesh/actions/runs/51556874064/job/159342140247) passed on implementation `bd3e514` with Python 3.12.10 and Git for Windows. It reported **58 pytest passes, six skips and all 15 store smoke passes**. The [run artifacts](https://github.com/aadityapandey1109-dot/agentmesh/actions/runs/51556874064#artifacts) contain the wheel, pytest JUnit XML and smoke log.
 
-The [Windows job](https://github.com/aadityapandey1109-dot/agentmesh/actions/runs/51410626848/job/158853541186) installed Python 3.12.10, coordinator/test dependencies and Chromium. Pytest reported **41 passed, 2 failed and 4 skipped**. The configured browser smoke ran. The store smoke step was skipped after the pytest failure.
+- Created the project virtual environment, installed the coordinator and test dependencies, installed Chromium, checked Python and dashboard syntax, and built a wheel containing the dashboard.
+- Exercised the PowerShell launcher with an existing current coordinator, an older coordinator and a real start and restart under paths with spaces and Unicode. The dashboard responded and SQLite retained the registered project.
+- Verified Git worktree creation and a Unicode checkpoint file. The smoke suite verified raw CRLF content, preserved dirty work, read migrated data and completed cleanup without Windows file locks.
+- Tested worker process cancellation and static preview start, stop, restart, port allocation and browser reachability. Vite preview start and shutdown were exercised separately on Linux.
 
-Both failures came from the PowerShell launcher's requirement for a repository-relative `.venv\Scripts\python.exe`. The workflow installed dependencies into the runner's Python environment. The launcher exited before it could detect a running coordinator or report an incompatible one. The [job excerpt](published-windows-excerpt.log) preserves the errors and summary.
+The [earlier Windows run](https://github.com/aadityapandey1109-dot/agentmesh/actions/runs/51551389440/job/159324055480) passed integration tests and failed two store smoke cases. Migration backup connections held open the SQLite file. Another fixture allowed platform newline translation while asserting Unix bytes. Both fixes preserve the original requirements. The [published V3 run](https://github.com/aadityapandey1109-dot/agentmesh/actions/runs/51410626848/job/158853541186) had two separate launcher failures due to the missing project venv.
 
-## V4 changes
-
-- CI now creates the repository virtual environment and uses it for installation, compilation, browser setup, wheel build, pytest and the smoke script.
-- The launcher probes an existing coordinator first, checks Python version, Git and the packaged dashboard before starting a new process, and accepts an explicit Python executable for an existing environment.
-- The Windows-only launcher regression starts PowerShell from a path containing spaces and non-ASCII characters, serves the actual dashboard, registers a Unicode project path, and reads it after restart.
-- A cross-platform Git regression checks an execution worktree and encodes a checkpoint with a Unicode filename. This passed on macOS.
-
-**Current V4 Windows status: pending a real run.** V3 passed substantial Windows coverage, but V4 was built locally on macOS. The new workflow must run on the approved V4 branch before claiming the launcher fix and full Windows workflow are verified.
+The runner leaves six opt-in or fixture-dependent checks skipped. Physical Windows installations, multiple drives, long-path policies, Windows Vite shutdown, administrator restrictions and live provider execution are outside the recorded coverage.

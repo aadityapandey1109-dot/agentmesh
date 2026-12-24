@@ -1,21 +1,21 @@
 {
   "branch": "codex/agentmesh-v4-release-blockers",
-  "implementation_commit": "02e145b864a75faca6636bb6632d6f12212c0c91",
+  "implementation_commit": "bd3e5143098cdb3f83ad7e1b266bdd0cfda804ad",
   "release_decision": "BUILDABLE WITH BLOCKERS",
   "scope": "MVP criteria mapped to both supplied V4 and MVP briefs. This denominator is not directly comparable to the prior V3 tracker.",
   "implementation": {
-    "implemented": 20,
-    "partial": 8,
+    "implemented": 19,
+    "partial": 9,
     "total": 28,
-    "percentage": 71.43
+    "percentage": 67.86
   },
   "verification": {
-    "passed_within_scope": 22,
+    "passed_within_scope": 21,
     "fixture_only": 3,
-    "blocked": 2,
+    "blocked": 3,
     "skipped": 1,
-    "covered": 25,
-    "coverage_percentage": 89.29,
+    "covered": 24,
+    "coverage_percentage": 85.71,
     "total": 28
   },
   "requirements": [
@@ -31,14 +31,14 @@
       "requirement": "Project creation and project-specific settings",
       "implementation": "PARTIAL",
       "verification": "PASSED",
-      "evidence": "Registration and inspection pass; no full new-project scaffold or settings editor."
+      "evidence": "Dashboard and API initialize a new Git project or preserve an existing directory. Project-specific environment settings remain partial."
     },
     {
       "id": 3,
       "requirement": "Worker registration and lifecycle",
-      "implementation": "IMPLEMENTED",
+      "implementation": "PARTIAL",
       "verification": "PASSED",
-      "evidence": "Scheduler worker status, assignment and restart coverage."
+      "evidence": "Registration, leases, assignment and restart pass. Provider readiness and worker health/history are only partially represented."
     },
     {
       "id": 4,
@@ -73,7 +73,7 @@
       "requirement": "Concurrent execution and isolated worktrees",
       "implementation": "IMPLEMENTED",
       "verification": "PASSED",
-      "evidence": "Parallel simulated workers, kept separate from original project."
+      "evidence": "Simulated and deterministic external CLI workers ran concurrently in isolated worktrees."
     },
     {
       "id": 9,
@@ -122,42 +122,42 @@
       "requirement": "Provider handoff and retry",
       "implementation": "IMPLEMENTED",
       "verification": "FIXTURE",
-      "evidence": "Real Git snapshots and SQLite state; provider failures are injected fixtures."
+      "evidence": "Explicit handoff uses a verified Git snapshot; external outage and provider failover were exercised with fixtures."
     },
     {
       "id": 16,
       "requirement": "Codex execution",
       "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Live calculator change, reviewed application, Chromium arithmetic and clear control."
+      "verification": "BLOCKED",
+      "evidence": "Historical live pass. Current signed-in CLI failed to initialize because its Cloud runtime could not write its state directory."
     },
     {
       "id": 17,
       "requirement": "Gemini execution",
       "implementation": "IMPLEMENTED",
       "verification": "BLOCKED",
-      "evidence": "Headless adapter and opt-in regression exist. CLI and credentials absent."
+      "evidence": "Gemini CLI 0.74.1 was detected; the headless probe required authentication before a coding task could succeed."
     },
     {
       "id": 18,
       "requirement": "Ollama execution",
       "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Live local model creates and checkpoints the requested file."
+      "verification": "BLOCKED",
+      "evidence": "Historical live local model pass. No Ollama executable or local service was available in this checkpoint."
     },
     {
       "id": 19,
       "requirement": "Generic CLI and manual contribution",
       "implementation": "PARTIAL",
       "verification": "FIXTURE",
-      "evidence": "Interfaces exist. No live compatible generic CLI or full dashboard manual submission verified."
+      "evidence": "Two real generic CLI subprocesses ran scripted tasks to build Notes. Full dashboard manual submission is incomplete."
     },
     {
       "id": 20,
       "requirement": "Preview and project tests",
       "implementation": "PARTIAL",
       "verification": "PASSED",
-      "evidence": "Static preview, project checks and Chromium verified. Optional Vite remains skipped."
+      "evidence": "Static and Vite previews, project tests, build and Chromium checks passed. Other project launchers remain incomplete."
     },
     {
       "id": 21,
@@ -171,7 +171,7 @@
       "requirement": "Reviewed GitHub branch delivery and history",
       "implementation": "IMPLEMENTED",
       "verification": "FIXTURE",
-      "evidence": "Account/transport fixture with real Git refs through application endpoints. Live GitHub blocked."
+      "evidence": "Live GitHub identity and repository access passed. Confirmed push and receipt used a bare remote fixture; disposable GitHub creation returned HTTP 403."
     },
     {
       "id": 23,
@@ -185,14 +185,14 @@
       "requirement": "Security and credential protection",
       "implementation": "PARTIAL",
       "verification": "PASSED",
-      "evidence": "Local scope, auth, filtered changes and no-force delivery covered. OS containment and independent review remain."
+      "evidence": "Bearer auth, scoped APIs, credential filtering, exact GitHub ref scope and child environment tested. OS containment and independent review remain."
     },
     {
       "id": 25,
       "requirement": "Windows compatibility and published CI",
       "implementation": "IMPLEMENTED",
-      "verification": "BLOCKED",
-      "evidence": "V3 Windows ran with launcher failures; V4 fixes and goes beyond checks in a new workflow that awaits an approved push."
+      "verification": "PASSED",
+      "evidence": "Hosted Windows and Ubuntu passed. Physical Windows and Windows Vite shutdown coverage remain open."
     },
     {
       "id": 26,
@@ -213,7 +213,7 @@
       "requirement": "Installable package and launcher",
       "implementation": "IMPLEMENTED",
       "verification": "PASSED",
-      "evidence": "Wheel startup and packaged asset verified on macOS. Windows V4 stays separately blocked."
+      "evidence": "Installed wheel served dashboard and authenticated API on Linux. Hosted Windows built the wheel and exercised PowerShell startup."
     }
   ],
   "runs": [

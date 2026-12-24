@@ -16,7 +16,7 @@ See the [current verification report](reports/v4/TEST_RESULTS.md) for the tested
 
 ## Dashboard flow
 
-Enter the token in the dashboard, create a project for an existing repository, register a `simulated` worker, and create a task. Start the worker with the command below using `--provider simulated` to verify local orchestration without provider credentials. The dashboard exposes approval, rejection, cancellation, retry, and checkpoint restoration preview/actions.
+Enter the token in the dashboard. Choose **Project** to register an existing folder or initialize a new Git repository at a path that does not exist yet. Register a `simulated` worker, create a task and use **Auto assign** to let the coordinator run it. The dashboard exposes approval, rejection, cancellation, retry and checkpoint restoration.
 
 ## API task flow
 
@@ -54,6 +54,8 @@ The launcher checks for an active coordinator on the selected port before checki
 ## Package installation
 
 The wheel includes the Python coordinator and the dashboard. Install the wheel in a fresh virtual environment, set `AGENTMESH_TOKEN`, then run `python -m agentmesh`. Use `python -m pip wheel --no-deps --wheel-dir dist .` to build the wheel from a checkout.
+
+For browser verification, install Playwright and Chromium. Set `PLAYWRIGHT_BROWSER_PATH` to the executable path if Chromium is already installed separately.
 
 ## GitHub delivery
 

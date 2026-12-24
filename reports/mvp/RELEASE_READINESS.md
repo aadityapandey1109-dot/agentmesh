@@ -1,3 +1,5 @@
 # MVP release readiness
 
-**BUILDABLE WITH BLOCKERS.** See [V4 release readiness](../v4/RELEASE_READINESS.md) and the [tracked MVP requirements](REQUIREMENTS_MATRIX.md). The packaged local flow is verified on macOS; Windows V4, live Gemini and AgentMesh-to-GitHub authentication are outstanding release criteria.
+**BUILDABLE WITH BLOCKERS**
+
+The wheel and the deterministic full-stack workflow are reproducible. Linux and hosted Windows verification passed. The MVP release remains blocked on a live Gemini task and verified authenticated delivery from AgentMesh to a disposable GitHub remote. The [requirements matrix](REQUIREMENTS_MATRIX.md) tracks partial product criteria. See the [V4 release assessment](../v4/RELEASE_READINESS.md).

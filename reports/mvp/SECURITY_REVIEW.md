@@ -1,3 +1,5 @@
 # MVP security review
 
-The [V4 security review](../v4/SECURITY_REVIEW.md) is the current evidence. The main remaining boundaries are generic/project subprocess permissions, heuristic credential scanning, and live external authorization. Preserve the local workflow: inspect tracked context, confirm each intended GitHub delivery, and verify the remote receipt before treating it as delivered.
+The V4 checkpoint verified local authorization, changed-target and duplicate publication guards, GitHub credential isolation for child processes, new-project path preservation, preview process teardown, and SQLite handle cleanup. Worktrees isolate Git changes. Generic workers and project scripts still require operator trust at the OS boundary.
+
+See the [V4 security review](../v4/SECURITY_REVIEW.md) for exact coverage and remaining audit work.

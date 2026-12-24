@@ -2,12 +2,12 @@
 
 | Requirement | Implementation | Verification | Remaining gap |
 | --- | --- | --- | --- |
-| Verify published V3 | Complete | Passed | Published head and file tree confirmed; CI outcomes captured. |
-| Run on Windows | Launcher and CI corrections implemented | V3 failed two PowerShell tests; V4 blocked | Publish the isolated V4 branch with approval and collect Windows CI. |
-| Execute real Gemini task | Sandboxed adapter, readiness details and opt-in test implemented | Blocked | Install a supported Gemini CLI, configure headless authentication and verify an eligible model. |
-| Deliver from inside AgentMesh | GitHub account access, local branch, exact review plan, push confirmation, remote SHA verification, retry and durable history implemented | Fixture passed; live blocked | Use an authorized disposable GitHub HTTPS repository with an authenticated GitHub CLI session. |
-| Check published CI | V3 results audited; workflow fixed and expanded locally | Local equivalents passed; V4 published CI pending | Run the corrected workflow on approved V4 code. |
-| Audit security/reliability | Local guards and regression checks implemented | Local tests passed | Independent security review and full Windows/process validation remain. |
-| Package local MVP | Wheel and bundled dashboard implemented | Installed wheel passed on macOS | Verify the install and launcher on Windows. |
+| Verify published V3 | Complete | Verified | None for the published branch. Older local-only objects were absent from the Cloud checkout. |
+| Run on Windows | Launcher, package and migration/checkout fixes complete | Hosted Windows passed | Independent desktops, multi-drive and long-path stress, Windows Vite shutdown and live provider runs. |
+| Execute a real Gemini coding task | Sandboxed adapter, readiness details and opt-in test implemented | CLI detected; authenticated task blocked | Authorized headless account, trusted disposable worktree and eligible model. |
+| Deliver from inside AgentMesh | Account access, local branch, exact review plan, confirmation, remote SHA verification, retry and history implemented | Real account and access check passed; bare-remote fixture passed | GitHub integration account cannot create the disposable remote required for an external push and receipt. |
+| Check published CI | Workflow installed the Python environment, browser and dashboard, and built/tested the wheel | Windows and Ubuntu passed | macOS hosted validation pending at evidence collection. |
+| Audit security and reliability | Scoped auth, filtered child environment, process shutdown and SQLite handle fixes | Local and hosted regressions passed | Independent assessment and OS containment of arbitrary project scripts. |
+| Package local MVP | Runnable wheel and dashboard bundled | Installed and run outside checkout; Windows CI built the wheel and ran the launcher | Authenticated provider and delivery evidence remains a release prerequisite. |
 
-See the [MVP requirements matrix](../mvp/REQUIREMENTS_MATRIX.md) for individual product criteria and the separate [implementation and verification metrics](../mvp/PROGRESS.md).
+The [MVP matrix](../mvp/REQUIREMENTS_MATRIX.md) tracks product criteria beyond these release checks.
