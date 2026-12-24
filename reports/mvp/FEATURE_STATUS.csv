@@ -14,16 +14,16 @@ id,requirement,implementation,verification,evidence
 13,Scoped context,IMPLEMENTED,PASSED,"Tracked Git blob context, approved evidence and per-attempt inspection."
 14,Persistent project decisions and history search,PARTIAL,PASSED,Attempts and context persist; editable project decisions and search are incomplete.
 15,Provider handoff and retry,IMPLEMENTED,FIXTURE,Explicit handoff uses a verified Git snapshot; external outage and provider failover were exercised with fixtures.
-16,Codex execution,IMPLEMENTED,BLOCKED,Historical live pass. Current signed-in CLI failed to initialize because its Cloud runtime could not write its state directory.
-17,Gemini execution,IMPLEMENTED,BLOCKED,Gemini CLI 0.74.1 was detected; the headless probe required authentication before a coding task could succeed.
-18,Ollama execution,IMPLEMENTED,BLOCKED,Historical live local model pass. Ollama 0.40.25 installed; the server key could not be created in the read-only home directory.
+16,Codex execution,IMPLEMENTED,PASSED,Live on native Windows: the signed-in Codex CLI edited the calculator in an isolated worktree; review approval apply preview Chromium check and commit passed.
+17,Gemini execution,IMPLEMENTED,BLOCKED,Gemini CLI 0.74.1 was installed and detected on Windows. The headless probe exited 41 because no authentication was configured; the AgentMesh task failed honestly with execution_failed.
+18,Ollama execution,IMPLEMENTED,BLOCKED,Ollama is installed on Windows but its server reports zero installed models. Live model execution needs a local model.
 19,Generic CLI and manual contribution,PARTIAL,FIXTURE,Two real generic CLI subprocesses ran scripted tasks to build Notes. Full dashboard manual submission is incomplete.
-20,Preview and project tests,PARTIAL,PASSED,"Static and Vite previews, project tests, build and Chromium checks passed. Other project launchers remain incomplete."
+20,Preview and project tests,PARTIAL,PASSED,Static and Vite previews project tests build and Chromium checks passed on native Windows. Other project launchers remain incomplete.
 21,Persistence and restart,IMPLEMENTED,PASSED,"SQLite migration, worktree recovery and restart smoke."
-22,Reviewed GitHub branch delivery and history,IMPLEMENTED,FIXTURE,Live GitHub identity and repository access passed. Confirmed push and receipt used a bare remote fixture; disposable GitHub creation returned HTTP 403.
+22,Reviewed GitHub branch delivery and history,IMPLEMENTED,PASSED,Live on Windows: AgentMesh routes refused an unconfirmed publish pushed two reviewed commits to a disposable private GitHub repository and verified both remote SHAs.
 23,PR preparation and release workflow,PARTIAL,SKIPPED,Verified state renders a compare link. PR submission and release workflow are absent.
-24,Security and credential protection,PARTIAL,PASSED,"Bearer auth, scoped APIs, credential filtering, exact GitHub ref scope and child environment tested. OS containment and independent review remain."
-25,Windows compatibility and published CI,IMPLEMENTED,PASSED,Hosted Windows and Ubuntu passed. Physical Windows and Windows Vite shutdown coverage remain open.
+24,Security and credential protection,PARTIAL,PASSED,"Bearer auth, scoped APIs, credential filtering, exact GitHub ref scope and child environment tested. Live delivery logs contained no credentials. OS containment and independent review remain."
+25,Windows compatibility and published CI,IMPLEMENTED,PASSED,Native Windows 11 host passed five independent runs the PowerShell launcher wheel install outside the checkout live Codex and live GitHub push. Hosted Windows and Ubuntu CI passed.
 26,Dashboard and WebSocket updates,IMPLEMENTED,PASSED,Chromium browser and live coordinator API/event checks.
 27,Resource limits and health,IMPLEMENTED,PASSED,"Disk checks, provider availability and scheduler concurrency admission."
-28,Installable package and launcher,IMPLEMENTED,PASSED,Installed wheel served dashboard and authenticated API on Linux. Hosted Windows built the wheel and exercised PowerShell startup.
+28,Installable package and launcher,IMPLEMENTED,PASSED,Wheel built and installed on Windows outside the checkout; host dashboard and authenticated API responded. PowerShell launcher verified on Windows.

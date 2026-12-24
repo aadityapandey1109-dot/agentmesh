@@ -1,0 +1,8 @@
+...s.......s.......................s........s...............s...         [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_gemini_live.py:15: Live Gemini task requires a configured CLI and authentication
+SKIPPED [1] tests\test_integration_delivery.py:208: Live Codex run is opt-in
+SKIPPED [1] tests\test_v1_acceptance.py:141: Symbolic link creation is unavailable
+SKIPPED [1] tests\test_v3_workflow.py:132: Live Ollama run is opt-in
+SKIPPED [1] tests\test_v4_delivery.py:219: Live GitHub test needs an approved disposable HTTPS remote
+59 passed, 5 skipped, 5 warnings in 244.39s (0:04:04)

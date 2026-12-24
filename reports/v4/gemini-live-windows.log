@@ -1,0 +1,71 @@
+F
+================================== FAILURES ===================================
+__________________ test_live_gemini_executes_and_checkpoints __________________
+
+tmp_path = WindowsPath('C:/Users/diksh/AppData/Local/Temp/pytest-of-diksh/pytest-134/test_live_gemini_executes_and_0')
+
+    @pytest.mark.skipif(os.environ.get("AGENTMESH_LIVE_GEMINI") != "1", reason="Live Gemini task requires a configured CLI and authentication")
+    def test_live_gemini_executes_and_checkpoints(tmp_path):
+        repo = project_at(tmp_path / "project")
+        (repo / "AGENTS.md").write_text("For the setup marker task use the value MESH_CONTEXT_OK.", encoding="utf-8")
+        git(repo, "add", "AGENTS.md")
+        git(repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "-m", "Add project instructions")
+        store = Store(tmp_path / "gemini.db")
+        project = store.create_project("Disposable Gemini project", str(repo))["id"]
+        worker = store.register_worker(project, "Gemini CLI", "gemini", ["coding"])
+        task = store.create_tasks(project, [{
+            "key": "fixture", "title": "Implement a setup marker for the test fixture",
+            "description": ("Create marker.txt using the value requested in AGENTS.md. "
+                            "Try a read-only command to verify the file and report the result."),
+            "capabilities": ["coding"],
+        }])[0]
+        assert PROVIDERS["gemini"].info().executable, "Install and configure Gemini CLI for headless use"
+        store.assign_task(project, worker["id"], task["id"])
+        result = run_one(LocalClient(store), project, worker["id"], "gemini", Worktrees(repo, tmp_path / "sandbox"),
+                         timeout=100, task_id=task["id"])
+>       assert result["status"] == "VALIDATING", result.get("provider_error")
+E       AssertionError: execution_failed
+E       assert 'FAILED' == 'VALIDATING'
+E         
+E         - VALIDATING
+E         + FAILED
+
+tests\test_gemini_live.py:35: AssertionError
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\AgentMesh\agentmesh-v4\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+agentmesh\api.py:98
+  D:\AgentMesh\agentmesh-v4\agentmesh\api.py:98: DeprecationWarning: 
+          on_event is deprecated, use lifespan dependencies instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Dependencies](https://fastapi.tiangolo.com/advanced/lifespan/).
+          
+    @app.on_event("startup")
+
+.venv\Lib\site-packages\fastapi\applications.py:5037
+.venv\Lib\site-packages\fastapi\applications.py:5037
+  D:\AgentMesh\agentmesh-v4\.venv\Lib\site-packages\fastapi\applications.py:5037: DeprecationWarning: 
+          on_event is deprecated, use lifespan dependencies instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Dependencies](https://fastapi.tiangolo.com/advanced/lifespan/).
+          
+    return self.router.on_event(event_type)  # ty: ignore[deprecated]
+
+agentmesh\api.py:104
+  D:\AgentMesh\agentmesh-v4\agentmesh\api.py:104: DeprecationWarning: 
+          on_event is deprecated, use lifespan dependencies instead.
+  
+          Read more about it in the
+          [FastAPI docs for Lifespan Dependencies](https://fastapi.tiangolo.com/advanced/lifespan/).
+          
+    @app.on_event("shutdown")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_gemini_live.py::test_live_gemini_executes_and_checkpoints
+1 failed, 5 warnings in 15.62s

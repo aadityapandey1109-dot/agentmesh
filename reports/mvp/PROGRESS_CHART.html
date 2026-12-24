@@ -8,10 +8,12 @@ th,td {padding:.55rem;text-align:left;vertical-align:top;border-bottom:1px solid
 a {color:#15599b}
 </style>
 <main><h1>AgentMesh MVP progress</h1>
-<p>Implemented criteria · 19 of 28</p>
+<p>Implementation completion · 19 of 28 criteria implemented (67.86%)</p>
 <progress aria-label="Implemented criteria" value="19" max="28"></progress>
-<p>Criteria with runtime or fixture evidence · 24 of 28</p>
-<progress aria-label="Criteria with evidence" value="24" max="28"></progress>
+<p>Verification coverage · 25 of 28 criteria with runtime or fixture evidence (89.29%)</p>
+<progress aria-label="Criteria with evidence" value="25" max="28"></progress>
+<p>Passed within scope 23 · Fixture only 2 · Blocked 2 · Skipped 1</p>
+<p>Native Windows 11, 24 December 2026 · five independent runs: 59 passed, 0 failed, 5 skipped; smoke 15 passed.</p>
 <p><a href="PROGRESS.json">Progress data</a> · <a href="REQUIREMENTS_MATRIX.md">Requirements matrix</a></p>
 <table><thead><tr><th>Requirement</th><th>Implementation</th><th>Verification</th><th>Scope</th></tr></thead><tbody>
 <tr><th scope='row'>Project registration and inspection</th><td>IMPLEMENTED</td><td>PASSED</td><td>API, browser and disposable Git project.</td></tr>
@@ -29,18 +31,18 @@ a {color:#15599b}
 <tr><th scope='row'>Scoped context</th><td>IMPLEMENTED</td><td>PASSED</td><td>Tracked Git blob context, approved evidence and per-attempt inspection.</td></tr>
 <tr><th scope='row'>Persistent project decisions and history search</th><td>PARTIAL</td><td>PASSED</td><td>Attempts and context persist; editable project decisions and search are incomplete.</td></tr>
 <tr><th scope='row'>Provider handoff and retry</th><td>IMPLEMENTED</td><td>FIXTURE</td><td>Explicit handoff uses a verified Git snapshot; external outage and provider failover were exercised with fixtures.</td></tr>
-<tr><th scope='row'>Codex execution</th><td>IMPLEMENTED</td><td>BLOCKED</td><td>Historical live pass. Current signed-in CLI failed to initialize because its Cloud runtime could not write its state directory.</td></tr>
-<tr><th scope='row'>Gemini execution</th><td>IMPLEMENTED</td><td>BLOCKED</td><td>Gemini CLI 0.74.1 was detected; the headless probe required authentication before a coding task could succeed.</td></tr>
-<tr><th scope='row'>Ollama execution</th><td>IMPLEMENTED</td><td>BLOCKED</td><td>Historical live local model pass. Ollama 0.40.25 installed; the server key could not be created in the read-only home directory.</td></tr>
+<tr><th scope='row'>Codex execution</th><td>IMPLEMENTED</td><td>PASSED</td><td>Live on native Windows: the signed-in Codex CLI edited the calculator in an isolated worktree; review, approval, apply, preview, Chromium check and commit passed.</td></tr>
+<tr><th scope='row'>Gemini execution</th><td>IMPLEMENTED</td><td>BLOCKED</td><td>Gemini CLI 0.74.1 was installed and detected on Windows. The headless probe exited 41 because no authentication was configured; the AgentMesh task failed honestly with execution_failed.</td></tr>
+<tr><th scope='row'>Ollama execution</th><td>IMPLEMENTED</td><td>BLOCKED</td><td>Ollama is installed on Windows, but its server reports zero installed models. Live model execution needs a local model.</td></tr>
 <tr><th scope='row'>Generic CLI and manual contribution</th><td>PARTIAL</td><td>FIXTURE</td><td>Two real generic CLI subprocesses ran scripted tasks to build Notes. Full dashboard manual submission is incomplete.</td></tr>
-<tr><th scope='row'>Preview and project tests</th><td>PARTIAL</td><td>PASSED</td><td>Static and Vite previews, project tests, build and Chromium checks passed. Other project launchers remain incomplete.</td></tr>
+<tr><th scope='row'>Preview and project tests</th><td>PARTIAL</td><td>PASSED</td><td>Static and Vite previews, project tests, build and Chromium checks passed on native Windows. Other project launchers remain incomplete.</td></tr>
 <tr><th scope='row'>Persistence and restart</th><td>IMPLEMENTED</td><td>PASSED</td><td>SQLite migration, worktree recovery and restart smoke.</td></tr>
-<tr><th scope='row'>Reviewed GitHub branch delivery and history</th><td>IMPLEMENTED</td><td>FIXTURE</td><td>Live GitHub identity and repository access passed. Confirmed push and receipt used a bare remote fixture; disposable GitHub creation returned HTTP 403.</td></tr>
+<tr><th scope='row'>Reviewed GitHub branch delivery and history</th><td>IMPLEMENTED</td><td>PASSED</td><td>Live on Windows: AgentMesh routes refused an unconfirmed publish, pushed two reviewed commits to a disposable private GitHub repository, and verified both remote SHAs.</td></tr>
 <tr><th scope='row'>PR preparation and release workflow</th><td>PARTIAL</td><td>SKIPPED</td><td>Verified state renders a compare link. PR submission and release workflow are absent.</td></tr>
-<tr><th scope='row'>Security and credential protection</th><td>PARTIAL</td><td>PASSED</td><td>Bearer auth, scoped APIs, credential filtering, exact GitHub ref scope and child environment tested. OS containment and independent review remain.</td></tr>
-<tr><th scope='row'>Windows compatibility and published CI</th><td>IMPLEMENTED</td><td>PASSED</td><td>Hosted Windows and Ubuntu passed. Physical Windows and Windows Vite shutdown coverage remain open.</td></tr>
+<tr><th scope='row'>Security and credential protection</th><td>PARTIAL</td><td>PASSED</td><td>Bearer auth, scoped APIs, credential filtering, exact GitHub ref scope and child environment tested. Live delivery logs contained no credentials. OS containment and independent review remain.</td></tr>
+<tr><th scope='row'>Windows compatibility and published CI</th><td>IMPLEMENTED</td><td>PASSED</td><td>Native Windows 11 host passed five independent runs, the PowerShell launcher, wheel install outside the checkout, live Codex and live GitHub push. Hosted Windows and Ubuntu CI passed.</td></tr>
 <tr><th scope='row'>Dashboard and WebSocket updates</th><td>IMPLEMENTED</td><td>PASSED</td><td>Chromium browser and live coordinator API/event checks.</td></tr>
 <tr><th scope='row'>Resource limits and health</th><td>IMPLEMENTED</td><td>PASSED</td><td>Disk checks, provider availability and scheduler concurrency admission.</td></tr>
-<tr><th scope='row'>Installable package and launcher</th><td>IMPLEMENTED</td><td>PASSED</td><td>Installed wheel served dashboard and authenticated API on Linux. Hosted Windows built the wheel and exercised PowerShell startup.</td></tr>
+<tr><th scope='row'>Installable package and launcher</th><td>IMPLEMENTED</td><td>PASSED</td><td>Wheel built and installed on Windows outside the checkout; host, dashboard and authenticated API responded. PowerShell launcher verified on Windows.</td></tr>
 </tbody></table>
 </main></html>

@@ -1,8 +1,10 @@
 {
   "branch": "codex/agentmesh-v4-release-blockers",
   "implementation_commit": "bd3e5143098cdb3f83ad7e1b266bdd0cfda804ad",
+  "verification_checkpoint_date": "2026-12-24",
+  "verification_host": "native Windows 11",
   "release_decision": "BUILDABLE WITH BLOCKERS",
-  "scope": "MVP criteria mapped to both supplied V4 and MVP briefs. This denominator is not directly comparable to the prior V3 tracker.",
+  "scope": "MVP criteria mapped to both supplied V4 and MVP briefs.",
   "implementation": {
     "implemented": 19,
     "partial": 9,
@@ -10,287 +12,64 @@
     "percentage": 67.86
   },
   "verification": {
-    "passed_within_scope": 21,
-    "fixture_only": 3,
-    "blocked": 3,
+    "passed_within_scope": 23,
+    "fixture_only": 2,
+    "blocked": 2,
     "skipped": 1,
-    "covered": 24,
-    "coverage_percentage": 85.71,
+    "covered": 25,
+    "coverage_percentage": 89.29,
     "total": 28
   },
   "requirements": [
-    {
-      "id": 1,
-      "requirement": "Project registration and inspection",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "API, browser and disposable Git project."
-    },
-    {
-      "id": 2,
-      "requirement": "Project creation and project-specific settings",
-      "implementation": "PARTIAL",
-      "verification": "PASSED",
-      "evidence": "Dashboard and API initialize a new Git project or preserve an existing directory. Project-specific environment settings remain partial."
-    },
-    {
-      "id": 3,
-      "requirement": "Worker registration and lifecycle",
-      "implementation": "PARTIAL",
-      "verification": "PASSED",
-      "evidence": "Registration, leases, assignment and restart pass. Provider readiness and worker health/history are only partially represented."
-    },
-    {
-      "id": 4,
-      "requirement": "Task creation and priorities",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Store and dashboard/API acceptance."
-    },
-    {
-      "id": 5,
-      "requirement": "Natural-language task decomposition",
-      "implementation": "PARTIAL",
-      "verification": "PASSED",
-      "evidence": "Working full stack request template; open-ended decomposition is outside this checkpoint."
-    },
-    {
-      "id": 6,
-      "requirement": "Dependency scheduling",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Prerequisite approval, application and verification gating."
-    },
-    {
-      "id": 7,
-      "requirement": "Automatic and manual assignment",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Capability and priority ordering and concurrency tests."
-    },
-    {
-      "id": 8,
-      "requirement": "Concurrent execution and isolated worktrees",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Simulated and deterministic external CLI workers ran concurrently in isolated worktrees."
-    },
-    {
-      "id": 9,
-      "requirement": "Execution logs and checkpoints",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Versioned checkpoints, event history and task UI."
-    },
-    {
-      "id": 10,
-      "requirement": "Review and approval",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Exact current attempt and checkpoint; rejection and approval tested."
-    },
-    {
-      "id": 11,
-      "requirement": "Integration and rollback",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Clean target checks, conflict handling and pre-apply recovery worktree."
-    },
-    {
-      "id": 12,
-      "requirement": "Selective application and change requests",
-      "implementation": "PARTIAL",
-      "verification": "PASSED",
-      "evidence": "Full checkpoint review tested; selective commit staging exists, but selective checkpoint application and threaded change requests remain."
-    },
-    {
-      "id": 13,
-      "requirement": "Scoped context",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Tracked Git blob context, approved evidence and per-attempt inspection."
-    },
-    {
-      "id": 14,
-      "requirement": "Persistent project decisions and history search",
-      "implementation": "PARTIAL",
-      "verification": "PASSED",
-      "evidence": "Attempts and context persist; editable project decisions and search are incomplete."
-    },
-    {
-      "id": 15,
-      "requirement": "Provider handoff and retry",
-      "implementation": "IMPLEMENTED",
-      "verification": "FIXTURE",
-      "evidence": "Explicit handoff uses a verified Git snapshot; external outage and provider failover were exercised with fixtures."
-    },
-    {
-      "id": 16,
-      "requirement": "Codex execution",
-      "implementation": "IMPLEMENTED",
-      "verification": "BLOCKED",
-      "evidence": "Historical live pass. Current signed-in CLI failed to initialize because its Cloud runtime could not write its state directory."
-    },
-    {
-      "id": 17,
-      "requirement": "Gemini execution",
-      "implementation": "IMPLEMENTED",
-      "verification": "BLOCKED",
-      "evidence": "Gemini CLI 0.74.1 was detected; the headless probe required authentication before a coding task could succeed."
-    },
-    {
-      "id": 18,
-      "requirement": "Ollama execution",
-      "implementation": "IMPLEMENTED",
-      "verification": "BLOCKED",
-      "evidence": "Historical live local model pass. Ollama 0.40.25 installed; the server key could not be created in the read-only home directory."
-    },
-    {
-      "id": 19,
-      "requirement": "Generic CLI and manual contribution",
-      "implementation": "PARTIAL",
-      "verification": "FIXTURE",
-      "evidence": "Two real generic CLI subprocesses ran scripted tasks to build Notes. Full dashboard manual submission is incomplete."
-    },
-    {
-      "id": 20,
-      "requirement": "Preview and project tests",
-      "implementation": "PARTIAL",
-      "verification": "PASSED",
-      "evidence": "Static and Vite previews, project tests, build and Chromium checks passed. Other project launchers remain incomplete."
-    },
-    {
-      "id": 21,
-      "requirement": "Persistence and restart",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "SQLite migration, worktree recovery and restart smoke."
-    },
-    {
-      "id": 22,
-      "requirement": "Reviewed GitHub branch delivery and history",
-      "implementation": "IMPLEMENTED",
-      "verification": "FIXTURE",
-      "evidence": "Live GitHub identity and repository access passed. Confirmed push and receipt used a bare remote fixture; disposable GitHub creation returned HTTP 403."
-    },
-    {
-      "id": 23,
-      "requirement": "PR preparation and release workflow",
-      "implementation": "PARTIAL",
-      "verification": "SKIPPED",
-      "evidence": "Verified state renders a compare link. PR submission and release workflow are absent."
-    },
-    {
-      "id": 24,
-      "requirement": "Security and credential protection",
-      "implementation": "PARTIAL",
-      "verification": "PASSED",
-      "evidence": "Bearer auth, scoped APIs, credential filtering, exact GitHub ref scope and child environment tested. OS containment and independent review remain."
-    },
-    {
-      "id": 25,
-      "requirement": "Windows compatibility and published CI",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Hosted Windows and Ubuntu passed. Physical Windows and Windows Vite shutdown coverage remain open."
-    },
-    {
-      "id": 26,
-      "requirement": "Dashboard and WebSocket updates",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Chromium browser and live coordinator API/event checks."
-    },
-    {
-      "id": 27,
-      "requirement": "Resource limits and health",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Disk checks, provider availability and scheduler concurrency admission."
-    },
-    {
-      "id": 28,
-      "requirement": "Installable package and launcher",
-      "implementation": "IMPLEMENTED",
-      "verification": "PASSED",
-      "evidence": "Installed wheel served dashboard and authenticated API on Linux. Hosted Windows built the wheel and exercised PowerShell startup."
-    }
+    {"id": 1, "requirement": "Project registration and inspection", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "API, browser and disposable Git project."},
+    {"id": 2, "requirement": "Project creation and project-specific settings", "implementation": "PARTIAL", "verification": "PASSED", "evidence": "Dashboard and API initialize a new Git project or preserve an existing directory. Project-specific environment settings remain partial."},
+    {"id": 3, "requirement": "Worker registration and lifecycle", "implementation": "PARTIAL", "verification": "PASSED", "evidence": "Registration, leases, assignment and restart pass. Provider readiness and worker health/history are only partially represented."},
+    {"id": 4, "requirement": "Task creation and priorities", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Store and dashboard/API acceptance."},
+    {"id": 5, "requirement": "Natural-language task decomposition", "implementation": "PARTIAL", "verification": "PASSED", "evidence": "Working full stack request template; open-ended decomposition is outside this checkpoint."},
+    {"id": 6, "requirement": "Dependency scheduling", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Prerequisite approval, application and verification gating."},
+    {"id": 7, "requirement": "Automatic and manual assignment", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Capability and priority ordering and concurrency tests."},
+    {"id": 8, "requirement": "Concurrent execution and isolated worktrees", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Simulated and deterministic external CLI workers ran concurrently in isolated worktrees."},
+    {"id": 9, "requirement": "Execution logs and checkpoints", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Versioned checkpoints, event history and task UI."},
+    {"id": 10, "requirement": "Review and approval", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Exact current attempt and checkpoint; rejection and approval tested."},
+    {"id": 11, "requirement": "Integration and rollback", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Clean target checks, conflict handling and pre-apply recovery worktree."},
+    {"id": 12, "requirement": "Selective application and change requests", "implementation": "PARTIAL", "verification": "PASSED", "evidence": "Full checkpoint review tested; selective commit staging exists, but selective checkpoint application and threaded change requests remain."},
+    {"id": 13, "requirement": "Scoped context", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Tracked Git blob context, approved evidence and per-attempt inspection."},
+    {"id": 14, "requirement": "Persistent project decisions and history search", "implementation": "PARTIAL", "verification": "PASSED", "evidence": "Attempts and context persist; editable project decisions and search are incomplete."},
+    {"id": 15, "requirement": "Provider handoff and retry", "implementation": "IMPLEMENTED", "verification": "FIXTURE", "evidence": "Explicit handoff uses a verified Git snapshot; external outage and provider failover were exercised with fixtures."},
+    {"id": 16, "requirement": "Codex execution", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Live on native Windows: the signed-in Codex CLI edited the calculator in an isolated worktree; review, approval, apply, preview, Chromium check and commit passed."},
+    {"id": 17, "requirement": "Gemini execution", "implementation": "IMPLEMENTED", "verification": "BLOCKED", "evidence": "Gemini CLI 0.74.1 was installed and detected on Windows. The headless probe exited 41 because no authentication was configured; the AgentMesh task failed honestly with execution_failed."},
+    {"id": 18, "requirement": "Ollama execution", "implementation": "IMPLEMENTED", "verification": "BLOCKED", "evidence": "Ollama is installed on Windows, but its server reports zero installed models. Live model execution needs a local model."},
+    {"id": 19, "requirement": "Generic CLI and manual contribution", "implementation": "PARTIAL", "verification": "FIXTURE", "evidence": "Two real generic CLI subprocesses ran scripted tasks to build Notes. Full dashboard manual submission is incomplete."},
+    {"id": 20, "requirement": "Preview and project tests", "implementation": "PARTIAL", "verification": "PASSED", "evidence": "Static and Vite previews, project tests, build and Chromium checks passed on native Windows. Other project launchers remain incomplete."},
+    {"id": 21, "requirement": "Persistence and restart", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "SQLite migration, worktree recovery and restart smoke."},
+    {"id": 22, "requirement": "Reviewed GitHub branch delivery and history", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Live on Windows: AgentMesh routes refused an unconfirmed publish, pushed two reviewed commits to a disposable private GitHub repository, and verified both remote SHAs."},
+    {"id": 23, "requirement": "PR preparation and release workflow", "implementation": "PARTIAL", "verification": "SKIPPED", "evidence": "Verified state renders a compare link. PR submission and release workflow are absent."},
+    {"id": 24, "requirement": "Security and credential protection", "implementation": "PARTIAL", "verification": "PASSED", "evidence": "Bearer auth, scoped APIs, credential filtering, exact GitHub ref scope and child environment tested. Live delivery logs contained no credentials. OS containment and independent review remain."},
+    {"id": 25, "requirement": "Windows compatibility and published CI", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Native Windows 11 host passed five independent runs, the PowerShell launcher, wheel install outside the checkout, live Codex and live GitHub push. Hosted Windows and Ubuntu CI passed."},
+    {"id": 26, "requirement": "Dashboard and WebSocket updates", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Chromium browser and live coordinator API/event checks."},
+    {"id": 27, "requirement": "Resource limits and health", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Disk checks, provider availability and scheduler concurrency admission."},
+    {"id": 28, "requirement": "Installable package and launcher", "implementation": "IMPLEMENTED", "verification": "PASSED", "evidence": "Wheel built and installed on Windows outside the checkout; host, dashboard and authenticated API responded. PowerShell launcher verified on Windows."}
   ],
   "runs": [
-    {
-      "run": 1,
-      "purpose": "Initial",
-      "passed": 53,
-      "failed": 0,
-      "skipped": 10,
-      "warnings": 5,
-      "seconds": 30.97,
-      "smoke_passed": 15,
-      "smoke_seconds": 1.611,
-      "test_log": "run-1-pytest.log",
-      "smoke_log": "run-1-smoke.log"
-    },
-    {
-      "run": 2,
-      "purpose": "Independent repeat",
-      "passed": 53,
-      "failed": 0,
-      "skipped": 10,
-      "warnings": 5,
-      "seconds": 29.02,
-      "smoke_passed": 15,
-      "smoke_seconds": 1.524,
-      "test_log": "run-2-pytest.log",
-      "smoke_log": "run-2-smoke.log"
-    },
-    {
-      "run": 3,
-      "purpose": "Persistence and restart",
-      "passed": 53,
-      "failed": 0,
-      "skipped": 10,
-      "warnings": 5,
-      "seconds": 29.6,
-      "smoke_passed": 15,
-      "smoke_seconds": 1.554,
-      "test_log": "run-3-pytest.log",
-      "smoke_log": "run-3-smoke.log"
-    },
-    {
-      "run": 4,
-      "purpose": "Failure and recovery",
-      "passed": 53,
-      "failed": 0,
-      "skipped": 10,
-      "warnings": 5,
-      "seconds": 29.51,
-      "smoke_passed": 15,
-      "smoke_seconds": 1.528,
-      "test_log": "run-4-pytest.log",
-      "smoke_log": "run-4-smoke.log"
-    },
-    {
-      "run": 5,
-      "purpose": "Final regression",
-      "passed": 53,
-      "failed": 0,
-      "skipped": 10,
-      "warnings": 5,
-      "seconds": 29.78,
-      "smoke_passed": 15,
-      "smoke_seconds": 1.537,
-      "test_log": "run-5-pytest.log",
-      "smoke_log": "run-5-smoke.log"
-    }
+    {"run": 1, "purpose": "Initial", "passed": 59, "failed": 0, "skipped": 5, "warnings": 5, "seconds": 244.39, "smoke_passed": 15, "smoke_seconds": 13.0, "test_log": "windows-host-run-1.log", "smoke_log": "windows-host-smoke-1.log"},
+    {"run": 2, "purpose": "Independent repeat", "passed": 59, "failed": 0, "skipped": 5, "warnings": 5, "seconds": 262.01, "smoke_passed": 15, "smoke_seconds": 12.0, "test_log": "windows-host-run-2.log", "smoke_log": "windows-host-smoke-2.log"},
+    {"run": 3, "purpose": "Persistence and restart", "passed": 59, "failed": 0, "skipped": 5, "warnings": 5, "seconds": 243.65, "smoke_passed": 15, "smoke_seconds": 12.0, "test_log": "windows-host-run-3.log", "smoke_log": "windows-host-smoke-3.log"},
+    {"run": 4, "purpose": "Failure and recovery", "passed": 59, "failed": 0, "skipped": 5, "warnings": 5, "seconds": 220.63, "smoke_passed": 15, "smoke_seconds": 14.0, "test_log": "windows-host-run-4.log", "smoke_log": "windows-host-smoke-4.log"},
+    {"run": 5, "purpose": "Final regression", "passed": 59, "failed": 0, "skipped": 5, "warnings": 5, "seconds": 219.0, "smoke_passed": 15, "smoke_seconds": 14.0, "test_log": "windows-host-run-5.log", "smoke_log": "windows-host-smoke-5.log"}
   ],
   "live_provider_tests": {
-    "Codex": "PASSED",
-    "Ollama": "PASSED",
-    "Gemini": "BLOCKED"
+    "Codex": "PASSED (native Windows, 24 Dec 2026)",
+    "Ollama": "BLOCKED (no local model installed)",
+    "Gemini": "BLOCKED (no authentication configured)"
+  },
+  "live_github_delivery": {
+    "status": "PASSED (native Windows, 24 Dec 2026)",
+    "repository": "DikshantDuggal/agentmesh-disposable-delivery-1798119623",
+    "verified_remote_shas": ["331a2428e5a156f210249da9aa96006181b27174", "60334df0ef3bf00f1e390bae96537fe57cc80dfe"]
   },
   "external_blockers": [
-    "V4 GitHub Actions run on Windows",
-    "Live Gemini CLI credentials and model",
-    "Approved authenticated disposable GitHub repository"
+    "Live Gemini CLI authentication and eligible model",
+    "Installed Ollama local model",
+    "Hosted macOS CI runner capacity"
   ]
 }

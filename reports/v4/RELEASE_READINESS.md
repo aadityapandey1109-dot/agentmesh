@@ -2,8 +2,27 @@
 
 **BUILDABLE WITH BLOCKERS**
 
-The wheel installed and served the dashboard and authenticated API from outside the checkout. Five independent Linux runs each passed 56 pytest cases and 15 smoke checks. Hosted Windows and Ubuntu verification passed. AgentMesh built and reviewed a disposable full-stack Notes project using two deterministic generic CLI workers. Chromium exercised the app through its backend and the coordinator recovered its state after restart.
+## Verified on the current checkpoint
 
-Live Gemini coding is blocked by headless authentication. Live GitHub access validation succeeded, but the integration account cannot create the disposable remote needed for the app's confirmed push and independent SHA receipt. The test using a bare remote exercised that path with a fixture transport. Both the signed-in Codex CLI and installed Ollama CLI needed writable runtime state outside the workspace. The expanded runtime access requests were denied. Historical live Codex and Ollama passes are preserved in the prior V4 reports.
+- Native Windows 11 host: five independent runs each passed **59 pytest cases** and **15 store smoke checks** with zero failures.
+- PowerShell launcher, wheel build and install outside the checkout, SQLite persistence, worktree isolation, preview lifecycle and process cancellation passed on Windows.
+- **Live Codex coding** passed on Windows (worktree edit, review, apply, preview, Chromium check, commit).
+- **Live GitHub delivery from inside AgentMesh** passed on Windows: unconfirmed publish refused; two reviewed commits pushed to a private disposable repository; both remote SHAs verified and recorded in delivery history.
+- Hosted Windows and Ubuntu CI passed on `bd3e514`.
 
-The [requirements gap matrix](REQUIREMENTS_GAP_MATRIX.md) and [MVP progress](../mvp/PROGRESS.md) track further feature work. The development branch was pushed. No release was made.
+## Remaining blockers
+
+1. **Live Gemini coding** is blocked by missing headless authentication. CLI 0.74.1 is installed and detected; the probe exits 41 without credentials, and AgentMesh fails the task honestly.
+2. **Live Ollama coding** is blocked because no local Ollama model is installed on the host (`/api/tags` returns `[]`).
+
+## Non-blocking limitations
+
+- Nine MVP criteria remain partial (open-ended task decomposition, project-specific environment settings, richer worker lifecycle/health, selective checkpoint application and change requests, editable project decisions and history search, generic/manual contribution UX, other preview launchers, PR submission/release workflow, OS containment).
+- macOS CI was cancelled by hosted runner capacity on the previous checkpoint; Windows and Ubuntu passed.
+- Independent penetration testing and OS-level containment of arbitrary project scripts were not performed.
+
+## Decision
+
+**BUILDABLE WITH BLOCKERS.** The local product is usable and verified on Windows for simulated, Codex, generic CLI and reviewed GitHub delivery workflows. It cannot be called fully release-ready until live Gemini authentication and an Ollama model are supplied and verified.
+
+No release, tag, PR or deployment was created. See [FINAL_REPORT.md](FINAL_REPORT.md) and [MVP progress](../mvp/PROGRESS.md).

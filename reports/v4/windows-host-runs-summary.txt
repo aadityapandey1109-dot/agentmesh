@@ -1,0 +1,11 @@
+RUN 1 pytest_rc=0 duration=247s 59 passed, 5 skipped, 5 warnings in 244.39s (0:04:04)
+RUN 1 smoke_rc=0 duration=13s OK
+RUN 2 pytest_rc=0 duration=264s 59 passed, 5 skipped, 5 warnings in 262.01s (0:04:22)
+RUN 2 smoke_rc=0 duration=12s OK
+RUN 3 pytest_rc=0 duration=246s 59 passed, 5 skipped, 5 warnings in 243.65s (0:04:03)
+RUN 3 smoke_rc=0 duration=12s OK
+RUN 4 pytest_rc=0 duration=223s 59 passed, 5 skipped, 5 warnings in 220.63s (0:03:40)
+RUN 4 smoke_rc=0 duration=14s OK
+RUN 5 pytest_rc=0 duration=222s 59 passed, 5 skipped, 5 warnings in 219.00s (0:03:38)
+RUN 5 smoke_rc=0 duration=14s OK
+ALL_RUNS_DONE
