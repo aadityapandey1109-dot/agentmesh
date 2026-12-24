@@ -7,7 +7,7 @@ import hashlib
 import hmac
 import sqlite3
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from .security import contains_potential_secret
@@ -44,12 +44,12 @@ class Store:
         self._pending_events={}
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         if Path(self.path).is_file() and Path(self.path).stat().st_size:
-            with sqlite3.connect(self.path) as source:
+            with closing(sqlite3.connect(self.path)) as source:
                 version=source.execute("PRAGMA user_version").fetchone()[0]
                 if version < 7:
                     suffix=f".pre-v{max(3,version+1)}-"
                     backup=Path(self.path).with_name(Path(self.path).name+suffix+uuid.uuid4().hex+".bak")
-                    with sqlite3.connect(backup) as destination:
+                    with closing(sqlite3.connect(backup)) as destination:
                         source.backup(destination)
         with self.db() as c:
             c.executescript("""

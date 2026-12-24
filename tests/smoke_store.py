@@ -59,10 +59,10 @@ class StoreSmoke(unittest.TestCase):
         with self.assertRaisesRegex(WorktreeError,"outside"):
             Worktrees(repo,repo/"nested-worktrees")
         manager=Worktrees(repo,Path(self.temp.name)/"worktrees"); info=manager.create("task/one",1)
-        work=Path(info["path"]); (work/"result.py").write_text("value = 3\n")
+        work=Path(info["path"]); (work/"result.py").write_bytes(b"value = 3\r\n")
         checkpoint=manager.inspect(work)
         self.assertEqual(checkpoint["files"],["result.py"])
-        self.assertEqual(checkpoint["untracked"][0]["content"],"value = 3\n")
+        self.assertEqual(checkpoint["untracked"][0]["content"],"value = 3\r\n")
         self.assertEqual(len(checkpoint["sha256"]),64)
         with self.assertRaisesRegex(WorktreeError,"uncommitted"):
             manager.cleanup(work)

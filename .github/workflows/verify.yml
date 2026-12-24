@@ -73,6 +73,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: verification-${{ matrix.os }}
-          path: .ci-output/
+          path: |
+            .ci-output/*.whl
+            .ci-output/pytest.xml
+            .ci-output/smoke.log
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
