@@ -15,9 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
     defaults:
       run:
         shell: bash
@@ -40,11 +42,16 @@ jobs:
       - name: Install coordinator and test dependencies
         run: '"$MESH_PYTHON" -m pip install -e ".[test,monitoring]" playwright'
       - name: Install browser
-        run: '"$MESH_PYTHON" -m playwright install chromium'
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            "$MESH_PYTHON" -m playwright install --with-deps chromium
+          else
+            "$MESH_PYTHON" -m playwright install chromium
+          fi
       - name: Check Python and dashboard syntax
         run: |
           "$MESH_PYTHON" -m compileall -q agentmesh tests
-          "$MESH_PYTHON" -c 'import re; from pathlib import Path; print(re.search(r"<script>(.*?)</script>", Path("agentmesh/static/index.html").read_text(encoding="utf-8"), re.S)[1])' | node --check
+          node -e 'const file = "agentmesh/static/index.html"; const html = require("node:fs").readFileSync(file, "utf8"); const script = html.match(/<script>([\s\S]*?)<\/script>/); if (!script) throw new Error("Dashboard script is missing"); new (require("node:vm").Script)(script[1], { filename: file });'
       - name: Build wheel and check dashboard asset
         run: |
           "$MESH_PYTHON" -m pip wheel --no-deps --wheel-dir .ci-output .
@@ -57,12 +64,10 @@ jobs:
           "$MESH_PYTHON" -m pytest -q -rs --basetemp "${{ runner.temp }}/mesh-tests" --junitxml .ci-output/pytest.xml
       - name: Run store smoke tests
         if: always() && env.MESH_PYTHON != ''
-        env:
-          PYTHONPATH: .
         run: |
           mkdir -p .ci-output
           set -o pipefail
-          "$MESH_PYTHON" tests/smoke_store.py 2>&1 | tee .ci-output/smoke.log
+          "$MESH_PYTHON" -m unittest discover -s tests -p smoke_store.py -v 2>&1 | tee .ci-output/smoke.log
       - name: Upload verification evidence
         if: always()
         uses: actions/upload-artifact@v4

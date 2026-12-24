@@ -12,7 +12,7 @@ def test_dashboard_request_and_resource_controls(mesh):
 
     request, project, _, _, _ = mesh
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(executable_path=os.getenv("PLAYWRIGHT_BROWSER_PATH"))
         try:
             page = browser.new_page()
             page.goto(f"http://127.0.0.1:{request.port}/", wait_until="domcontentloaded")
