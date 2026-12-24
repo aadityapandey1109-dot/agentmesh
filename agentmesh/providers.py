@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from .security import child_environment
+from . import codex_runtime
 
 MAX_OUTPUT=2_000_000
 
@@ -133,15 +134,64 @@ class Provider:
 class CodexProvider(Provider):
     name="codex"; candidates=("codex",); capabilities=("coding","shell","workspace-write")
     stdin_prompt=True
+    def locate(self):
+        # Ported from working_mesh: resolve a native executable or Node entry
+        # instead of running the npm .cmd/.ps1 shim through a command shell.
+        resolved=codex_runtime.resolve_codex()
+        return resolved[0] if resolved else None
     def auth_command(self, executable):return [executable,"login","status"]
     def command(self, executable, task):return [executable,"exec","--json","--sandbox","workspace-write","--ephemeral","-"]
     def usage(self, stdout):
-        usage=None
-        for line in stdout.splitlines():
-            try:event=json.loads(line)
-            except ValueError:continue
-            if event.get("type")=="turn.completed" and isinstance(event.get("usage"),dict):usage=event["usage"]
-        return usage
+        return codex_runtime.analyse_stream(stdout)["usage"]
+    def _prefix(self):
+        # Respect an instance-level locate override used by tests or callers.
+        if "locate" in self.__dict__:
+            found=self.locate(); return [found] if found else None
+        return codex_runtime.resolve_codex()
+    def info(self):
+        prefix=codex_runtime.resolve_codex()
+        if not prefix:return ProviderInfo(self.name,None,None,False,list(self.capabilities))
+        try:
+            rc,out,_,_,_=_capture([*prefix,"--version"],Path.cwd(),5)
+            version=(out.strip().splitlines() or [""])[0][:200] if rc==0 else None
+        except (OSError,subprocess.SubprocessError):version=None
+        try:auth=_capture([*prefix,"login","status"],Path.cwd(),8)[0]==0
+        except (OSError,subprocess.SubprocessError):auth=False
+        return ProviderInfo(self.name,prefix[0],version,auth,list(self.capabilities))
+    def run(self, task, workspace, *, timeout=900, cancel: threading.Event | None=None):
+        work=Path(workspace).resolve()
+        if not work.is_dir():raise ProviderError("workspace does not exist")
+        prefix=self._prefix()
+        if not prefix:raise ProviderError("codex CLI is unavailable")
+        try:support=codex_runtime.capabilities(prefix)
+        except (OSError,subprocess.SubprocessError):support={"no_subagents":False,"supported":False}
+        args=[*prefix,"exec","--json","--sandbox","workspace-write","--ephemeral",
+              *(["--no-subagents"] if support["no_subagents"] else []),"-"]
+        start=time.monotonic()
+        try:rc,out,err,timed,cancelled=_capture(args,work,timeout,cancel=cancel,input_text=task)
+        except OSError as exc:return RunResult(self.name,None,"","",time.monotonic()-start,False,None,str(exc))
+        state=codex_runtime.analyse_stream(out)
+        error=None
+        if cancelled:
+            error="cancelled after lease loss"
+        elif timed:
+            error="timed out"
+        elif rc or state["failure"] or not state["completed"] or not state["summary"]:
+            if state["failure"]:
+                detail=state["failure"]
+            elif not state["completed"] or not state["summary"]:
+                detail="Codex did not complete a turn with a final agent message."
+            else:
+                detail=f"Codex exited with status {rc}."
+            error=codex_runtime.redact(detail+("\n"+err if err else ""),task)
+            codex_runtime.write_diagnostic({
+                "stage":"execution","reason":error[:400],"exit_code":rc,
+                "executable":codex_runtime.redact(prefix[0]),
+                "arguments":[codex_runtime.redact(value) for value in args[len(prefix):]],
+                "workspace":codex_runtime.redact(str(work)),
+                "detail":codex_runtime.redact(state["failure"] or err or detail,task),
+            })
+        return RunResult(self.name,rc,out,err,time.monotonic()-start,timed,state["usage"],error)
 
 class ClaudeCodeProvider(Provider):
     name="claude"; candidates=("claude",); capabilities=("coding","shell","workspace-write")

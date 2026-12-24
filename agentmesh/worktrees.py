@@ -11,10 +11,17 @@ from .security import child_environment
 
 class WorktreeError(RuntimeError): pass
 
+def _safe_git_error(text: str) -> str:
+    # Never echo credentials embedded in a remote URL back to logs or API responses.
+    return re.sub(r"(https?://)[^/\s@]+@", r"\1[redacted]@", text)
+
+
 def git(repo: Path, *args: str) -> str:
-    proc=subprocess.run(["git","-C",str(repo),*args],env=child_environment(),encoding="utf-8",
+    # Disable repository hooks and allow long paths on Windows (ported from working_mesh).
+    options = ("-c", "core.longpaths=true", "-c", "core.hooksPath=NUL") if os.name == "nt" else ("-c", "core.hooksPath=/dev/null")
+    proc=subprocess.run(["git",*options,"-C",str(repo),*args],env=child_environment(),encoding="utf-8",
                         errors="replace",capture_output=True,timeout=30)
-    if proc.returncode: raise WorktreeError(proc.stderr.strip() or f"git exited {proc.returncode}")
+    if proc.returncode: raise WorktreeError(_safe_git_error(proc.stderr.strip()) or f"git exited {proc.returncode}")
     return proc.stdout.rstrip("\r\n")
 
 class Worktrees:
@@ -27,9 +34,12 @@ class Worktrees:
         self.root.mkdir(parents=True,exist_ok=True)
 
     def create(self, task_id: str, version: int, *, continuation=None) -> dict:
-        safe=re.sub(r"[^a-zA-Z0-9_-]","-",task_id)[:32]
-        branch=f"agentmesh/{safe}-v{version}-{uuid.uuid4().hex[:8]}"
-        path=(self.root/f"{safe}-v{version}-{uuid.uuid4().hex[:8]}").resolve()
+        # Keep the directory component short for Windows MAX_PATH while the
+        # full task identity stays in the Git branch name.
+        safe=re.sub(r"[^a-zA-Z0-9_-]","-",task_id)[:16]
+        ident=uuid.uuid4().hex[:8]
+        branch=f"agentmesh/{safe}-v{version}-{ident}"
+        path=(self.root/f"{safe}-v{version}-{ident}").resolve()
         if self.root not in path.parents: raise WorktreeError("worktree path escaped configured root")
         base=git(self.repo,"rev-parse","HEAD")
         start = base
